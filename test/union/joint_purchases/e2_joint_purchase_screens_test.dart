@@ -363,7 +363,9 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('joint-purchase-notice')));
       await ui.settle(tester);
-      expect(find.text('Su participación'), findsOneWidget);
+      final participation = find.text('Su participación');
+      await ui.waitFor(tester, participation);
+      expect(participation, findsOneWidget);
       c.read(routerProvider).pop();
       await ui.settle(tester);
       expect(find.textContaining('Nueva convocatoria'), findsNothing);
