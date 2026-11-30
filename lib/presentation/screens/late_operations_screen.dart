@@ -143,28 +143,28 @@ class _LateOperationsScreenState extends ConsumerState<LateOperationsScreen> {
   }) async {
     if (_busy) return;
     final ref_ = draft['draft_ref']! as String;
-    final authorization = await requestOwnerAuthorization(
-      context,
-      ref,
-      purpose: confirm
-          ? AuthorizationPurpose.confirmLateOperation
-          : AuthorizationPurpose.rejectLateOperation,
-      subjectRef: 'late:$ref_',
-      title: confirm
-          ? 'Confirmar operación tardía'
-          : 'Rechazar operación tardía',
-      effects: confirm
-          ? '${_kind(draft['kind'])} del ${formatDate(draft['effective_date'])} '
-                'en «${draft['campaign_name']}». Se revalidan la campaña y las '
-                'existencias de esa fecha y se aplica una sola vez. Es una '
-                'corrección privada: el consolidado del sindicato no cambia.'
-          : '${_kind(draft['kind'])} del ${formatDate(draft['effective_date'])}. '
-                'Se descarta sin efectos.',
-      revalidate: lateDraftStillPending(ref, ref_),
-    );
-    if (authorization == null || !mounted) return;
     setState(() => _busy = true);
     try {
+      final authorization = await requestLocalOwnerConfirmation(
+        context,
+        ref,
+        purpose: confirm
+            ? AuthorizationPurpose.confirmLateOperation
+            : AuthorizationPurpose.rejectLateOperation,
+        subjectRef: 'late:$ref_',
+        title: confirm
+            ? 'Confirmar operación tardía'
+            : 'Rechazar operación tardía',
+        effects: confirm
+            ? '${_kind(draft['kind'])} del ${formatDate(draft['effective_date'])} '
+                  'en «${draft['campaign_name']}». Se revalidan la campaña y las '
+                  'existencias de esa fecha y se aplica una sola vez. Es una '
+                  'corrección privada: el consolidado del sindicato no cambia.'
+            : '${_kind(draft['kind'])} del ${formatDate(draft['effective_date'])}. '
+                  'Se descarta sin efectos.',
+        revalidate: lateDraftStillPending(ref, ref_),
+      );
+      if (authorization == null || !mounted) return;
       final repo = ref.read(repositoryProvider);
       final result = confirm
           ? await repo.confirmLateOperation(ref_, authorization: authorization)
@@ -314,8 +314,16 @@ class _LateOperationsScreenState extends ConsumerState<LateOperationsScreen> {
                         switch (draft['status']) {
                           'PENDING' =>
                             'Pendiente de revisión: sin efectos todavía',
-                          'CONFIRMED' => 'Confirmada por el titular',
-                          _ => 'Rechazada',
+                          'CONFIRMED' =>
+                            draft['resolver_method'] ==
+                                    OwnerVerificationMethod.confirmation
+                                ? 'Confirmada localmente'
+                                : 'Confirmada por el titular',
+                          _ =>
+                            draft['resolver_method'] ==
+                                    OwnerVerificationMethod.confirmation
+                                ? 'Rechazada localmente'
+                                : 'Rechazada',
                         },
                         if (draft['status'] == 'PENDING' &&
                             draft['last_conflict_code'] != null)

@@ -142,10 +142,7 @@ void main() {
       find.textContaining('Configurar un PIN es opcional'),
       findsOneWidget,
     );
-    expect(
-      find.textContaining('sólo la persona titular puede aprobar'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('también sin conexión'), findsOneWidget);
     expect(find.byKey(const Key('pin-password')), findsOneWidget);
     expect(app.storage.values, isEmpty);
   });

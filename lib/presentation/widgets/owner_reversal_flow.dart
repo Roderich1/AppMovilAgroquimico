@@ -64,13 +64,13 @@ Future<OwnerApproval?> requestOwnerApproval(
     ),
   );
   if (reason == null || !context.mounted) return null;
-  final authorization = await requestOwnerAuthorization(
+  final authorization = await requestLocalOwnerConfirmation(
     context,
     ref,
     purpose: purpose,
     subjectRef: subjectRef,
     title: title,
-    effects: 'Motivo: $reason',
+    effects: '$effects\n\nMotivo: $reason',
     revalidate: revalidate,
   );
   if (authorization == null) return null;
@@ -166,6 +166,9 @@ String reversalActorLabel(
 }) {
   if (readFailed) return 'No se pudo leer quién autorizó esta reversión';
   if (audit == null) return 'Actor no registrado';
+  if (audit['actor_method'] == OwnerVerificationMethod.confirmation) {
+    return 'Confirmación local de esta operación · ${audit['reason']}';
+  }
   if (audit['actor_method'] == OwnerVerificationMethod.password) {
     return 'Autorizada por el titular con la contraseña de su cuenta · '
         '${audit['reason']}';
@@ -200,8 +203,7 @@ class ReversalActorText extends ConsumerWidget {
     final audit = await ref
         .read(repositoryProvider)
         .reversalAudit(operationType, operationId);
-    if (audit == null ||
-        audit['actor_method'] == OwnerVerificationMethod.password) {
+    if (audit == null || audit['actor_method'] != OwnerVerificationMethod.pin) {
       return (audit: audit, enrolmentId: null, enrolmentReadable: true);
     }
     try {

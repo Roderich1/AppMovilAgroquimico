@@ -119,6 +119,87 @@ Future<void> _enroll(
 
 void main() {
   test(
+    'confirmación local sin credenciales, de un solo uso y un contexto',
+    () async {
+      final storage = _Storage();
+      final clock = _Clock();
+      final credential = _credential(storage, clock);
+      const purpose = AuthorizationPurpose.reversePurchase;
+      Future<OwnerAuthorization?> issue({bool accept = true}) =>
+          credential.confirmLocally(
+            purpose: purpose,
+            subjectRef: 'purchase:7',
+            binding: _binding,
+            confirm: () async => accept,
+          );
+      void consume(
+        OwnerAuthorization? receipt, {
+        OwnerBindingContext current = _binding,
+        String subject = 'purchase:7',
+        LocalOwnerCredential? issuer,
+      }) => consumeOwnerAuthorization(
+        receipt,
+        installation: issuer ?? credential,
+        purpose: purpose,
+        subjectRef: subject,
+        current: current,
+        now: clock.now,
+      );
+      expect(await issue(accept: false), isNull);
+      final receipt = (await issue())!;
+      expect(receipt.method, OwnerVerificationMethod.confirmation);
+      expect(storage.touched, isEmpty);
+      expect(
+        () => consume(receipt, subject: 'purchase:8'),
+        throwsA(isA<OwnerAuthorizationRejected>()),
+      );
+      expect(
+        () => consume(receipt, issuer: _credential(_Storage(), clock)),
+        throwsA(isA<OwnerAuthorizationRejected>()),
+      );
+      expect(
+        () => consume(
+          receipt,
+          current: const OwnerBindingContext(
+            bindingId: 1,
+            personId: 7,
+            scope: _other,
+          ),
+        ),
+        throwsA(isA<OwnerAuthorizationRejected>()),
+      );
+      consume(receipt);
+      expect(
+        () => consume(receipt),
+        throwsA(isA<OwnerAuthorizationRejected>()),
+      );
+      final expiring = await issue();
+      clock.now = clock.now.add(const Duration(seconds: 121));
+      expect(
+        () => consume(expiring),
+        throwsA(isA<OwnerAuthorizationRejected>()),
+      );
+      final beforeReplacement = await issue();
+      credential.invalidateLocalConfirmations();
+      expect(
+        () => consume(beforeReplacement),
+        throwsA(isA<OwnerAuthorizationRejected>()),
+      );
+
+      final answer = Completer<bool>();
+      final pending = credential.confirmLocally(
+        purpose: purpose,
+        subjectRef: 'purchase:7',
+        binding: _binding,
+        confirm: () => answer.future,
+      );
+      credential.invalidateLocalConfirmations();
+      answer.complete(true);
+      await expectLater(pending, throwsA(isA<OwnerAuthorizationRejected>()));
+    },
+  );
+
+  test(
     'production defaults: at least 210 000 iterations and its own namespace',
     () {
       expect(

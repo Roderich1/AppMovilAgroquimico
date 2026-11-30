@@ -173,8 +173,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('approval-continue')));
     await settle(tester);
-    await tester.enterText(find.byKey(const Key('owner-pin-input')), '284917');
-    await tester.tap(find.byKey(const Key('owner-pin-submit')));
+    await tester.tap(find.byKey(const Key('local-confirm-action')));
     await settle(tester, frames: 30);
 
     final applications = (await tester.runAsync(repo.applications))!;

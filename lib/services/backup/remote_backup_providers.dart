@@ -10,7 +10,7 @@ import '../../data/owner_binding_store.dart';
 import '../../guarded_restore.dart';
 // Composición F03 + F08: la app pide al titular una autorización para la clave.
 import '../../presentation/screens/owner_credential_screen.dart'
-    show requestOwnerAuthorization;
+    show requestLocalOwnerConfirmation;
 import '../auth/auth_api_exception.dart';
 import '../auth/first_activation_providers.dart';
 import '../auth/local_owner_credential.dart';
@@ -90,7 +90,7 @@ final backupKeyringProvider = Provider<BackupKeyring>(
   ),
 );
 
-/// Pide al titular autorizar (`requestOwnerAuthorization` de A) para
+/// Pide al titular autorizar (`requestLocalOwnerConfirmation` de A) para
 /// volver a mostrar o cambiar la clave de recuperación (F08-ADR-003 §3.3) y
 /// devuelve la autorización sin consumir o null si el titular cancela. La
 /// consume el llavero ([backupKeyAuthorizationConsumerProvider]).
@@ -103,7 +103,7 @@ typedef BackupKeyAuthorizer = Future<Object?> Function(
 
 final backupKeyAuthorizerProvider = Provider<BackupKeyAuthorizer>(
   (_) =>
-      (context, ref, action, keyIdHex) => requestOwnerAuthorization(
+      (context, ref, action, keyIdHex) => requestLocalOwnerConfirmation(
         context,
         ref,
         purpose: _purposeOf(action),
@@ -120,7 +120,7 @@ final backupKeyAuthorizerProvider = Provider<BackupKeyAuthorizer>(
             'Se creará una clave nueva para los próximos respaldos. Conserve la '
                 'anterior: las copias ya subidas la siguen necesitando.',
         },
-        // Volver a comprobar la clave activa tras verificar al titular.
+        // Volver a comprobar la clave activa tras confirmar la acción.
         revalidate: () async {
           final active = await ref.read(backupKeyringProvider).activeKey();
           return active?.keyId == keyIdHex ? null : 'la clave activa cambió';

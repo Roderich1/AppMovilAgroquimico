@@ -207,7 +207,7 @@ void main() {
     )).credential;
   }))!;
 
-  testWidgets('detalle de compra: corregir el lote pide motivo y PIN, no '
+  testWidgets('detalle de compra: el lote pide motivo y confirmación, no '
       'cambia cantidades y queda auditado', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -284,7 +284,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('lot-data-number')), 'L-9');
     await tester.pump();
     await tapKey(tester, 'lot-data-save');
-    // Aprobación del titular: el cambio, el motivo y el PIN.
+    // Aprobación del titular: el cambio, el motivo y la confirmación local.
     expect(
       find.textContaining('Lote del fabricante: sin número → L-9'),
       findsOneWidget,
@@ -294,9 +294,8 @@ void main() {
       'Leído en el envase',
     );
     await tapKey(tester, 'approval-continue');
-    await waitFor(tester, find.byKey(const Key('owner-pin-input')));
-    await tester.enterText(find.byKey(const Key('owner-pin-input')), '284917');
-    await tapKey(tester, 'owner-pin-submit');
+    await waitFor(tester, find.byKey(const Key('local-confirm-action')));
+    await tapKey(tester, 'local-confirm-action');
     await waitFor(tester, rich('Lote del fabricante: L-9'));
     expect(rich('Lote del fabricante: L-9'), findsOneWidget);
     expect(
@@ -311,7 +310,7 @@ void main() {
         of: find.byKey(const Key('lot-data-corrections')),
         matching: find.textContaining(
           'vencimiento sin fecha → sin fecha; lote sin número → L-9. '
-          'Motivo: Leído en el envase. Autorizó Titular con PIN; 1 lote '
+          'Motivo: Leído en el envase. Confirmación local (titular vinculado: Titular); 1 lote '
           'cambiado.',
         ),
       ),
@@ -327,7 +326,7 @@ void main() {
     final corrections = await rows(tester, s.database, 'lot_data_corrections');
     expect(corrections.single['new_lot_number'], 'L-9');
     expect(corrections.single['reason'], 'Leído en el envase');
-    expect(corrections.single['actor_method'], 'LOCAL_PIN');
+    expect(corrections.single['actor_method'], 'LOCAL_CONFIRMATION');
     expect(
       await rows(tester, s.database, 'inventory_movements'),
       movementsBefore,

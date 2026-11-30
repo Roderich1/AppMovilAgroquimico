@@ -580,13 +580,18 @@ class SyncController extends Notifier<SyncState> {
   /// conflicto.
   Future<OperationView> operationView(String operationId) async {
     final access = await ensureAccess();
+    final isCurrent = _readGuard(ref, access);
     try {
-      return await ref
+      requireCurrentRead(isCurrent);
+      final view = await ref
           .read(syncApiProvider)
           .operation(operationId, access.accessToken);
+      requireCurrentRead(isCurrent);
+      return view;
     } on SyncQueryException catch (error) {
+      requireCurrentRead(isCurrent);
       if (error.authRequired || error.forbidden) {
-        ref.read(syncAccessHolderProvider).clear();
+        ref.read(syncAccessHolderProvider).reject(access);
       }
       rethrow;
     }

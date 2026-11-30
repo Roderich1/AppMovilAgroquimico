@@ -15,6 +15,7 @@ import 'package:agroquimicos/services/auth/auth_http_client.dart';
 import 'package:agroquimicos/services/sync/sync_access.dart';
 import 'package:agroquimicos/services/sync/sync_api.dart';
 import 'package:agroquimicos/services/sync/sync_providers.dart';
+import 'package:agroquimicos/services/sync/union_refresh.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -118,6 +119,86 @@ void main() {
       final rows = (await tester.runAsync(fixture.outboxEntries))!;
       expect(rows.single.quantityBase, '25000');
       expect(rows.single.status, OutboxStatus.pending);
+    },
+  );
+
+  testWidgets(
+    'una actualización de referencias muestra Ronda anterior sin publicar',
+    (tester) async {
+      final access = SyncAccessHolder()
+        ..accept('token-sintetico', memberA.memberId, memberA.tenantId);
+      final methods = <String>[];
+      final client = MockClient((request) async {
+        methods.add(request.method);
+        final body = request.url.path.endsWith('/need-rounds')
+            ? {
+                'contractVersion': 1,
+                'rounds': [
+                  {
+                    'campaign_ref': campaignRef,
+                    'product_ref': litreRef,
+                    'base_unit': 'ML',
+                    'round_version': 2,
+                  },
+                ],
+              }
+            : referencesJson();
+        return http.Response(
+          jsonEncode(body),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      final fixture = await pumpScreen(
+        tester,
+        const DeclaredNeedsScreen(),
+        overrides: [
+          syncAccessHolderProvider.overrideWithValue(access),
+          syncApiProvider.overrideWithValue(
+            SyncApi(
+              AuthHttpClient(
+                config: ApiEndpointConfig(
+                  Uri.parse('https://sindicato.example'),
+                ),
+                client: client,
+              ),
+            ),
+          ),
+        ],
+      );
+      await tester.runAsync(() async {
+        await fixture.needs.declare(
+          referenceDate: inCampaign,
+          productId: fixture.litreProductId,
+          quantityBase: 25000,
+        );
+        await fixture.outbox.recordAccepted(
+          (await fixture.outboxEntries()).single,
+          inCampaign.toUtc().toIso8601String(),
+        );
+      });
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DeclaredNeedsScreen)),
+      );
+      await tester.runAsync(
+        () => container.read(syncControllerProvider.notifier).refreshSummary(),
+      );
+      await settle(tester);
+      expect(find.text('Ronda sin confirmar'), findsOneWidget);
+      expect(find.text('Ronda anterior'), findsNothing);
+      final before = (await tester.runAsync(fixture.outboxRows))!;
+      await tester.runAsync(
+        () => container.read(unionRefreshProvider.notifier).refresh({
+          UnionFeed.references,
+        }, manual: true),
+      );
+      await settle(tester);
+      expect(find.text('Ronda anterior'), findsOneWidget);
+      expect(find.text('25 L'), findsOneWidget);
+      expect(find.text('Publicar en la ronda actual'), findsOneWidget);
+      expect(find.textContaining('Aceptada por el sindicato'), findsOneWidget);
+      expect(methods, ['GET', 'GET']);
+      expect(await tester.runAsync(fixture.outboxRows), before);
     },
   );
 

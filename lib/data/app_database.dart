@@ -12,6 +12,7 @@ import 'database/migrations_v12_to_v20.dart';
 import 'database/migrations_v2_to_v11.dart';
 import 'database/migration_v22.dart';
 import 'database/migration_v23.dart';
+import 'database/migration_v24.dart';
 import 'database/schema_v20.dart';
 import 'database_replacement.dart';
 
@@ -134,13 +135,22 @@ class AppDatabase {
   final DatabaseFactory? _factory;
   final String? _customPath;
   Database? _db;
+  Future<Database>? _opening;
   String? _path;
 
   final DatabaseReplacementGuard replacement = DatabaseReplacementGuard();
 
   Future<Database> get database async {
     await replacement.whenReadable();
-    return _db ??= await _open();
+    return _db ?? await (_opening ??= _openOnce());
+  }
+
+  Future<Database> _openOnce() async {
+    try {
+      return _db = await _open();
+    } finally {
+      _opening = null;
+    }
   }
 
   String? get openedPath => _path;
@@ -153,18 +163,31 @@ class AppDatabase {
     final factory = _factory ?? _platformFactory();
     final dbPath = _customPath ?? await _defaultPath();
     _path = dbPath;
-    return factory.openDatabase(
-      dbPath,
-      options: OpenDatabaseOptions(
-        version: schemaVersion,
-        onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
-        onCreate: (db, version) async {
-          await createSchemaV20(db, voiceEvidenceSchema: voiceEvidenceSchema);
-          await _addIdentificationClarificationColumns(db);
-        },
-        onUpgrade: _upgradeSchema,
-      ),
+    var upgraded = false;
+    final options = OpenDatabaseOptions(
+      version: schemaVersion,
+      onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
+      onCreate: (db, version) async {
+        await createSchemaV20(
+          db,
+          voiceEvidenceSchema: voiceEvidenceSchema,
+          localConfirmationAndNeedHistory: true,
+        );
+        await _addIdentificationClarificationColumns(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        await _upgradeSchema(db, oldVersion, newVersion);
+        upgraded = true;
+      },
     );
+    final db = await factory.openDatabase(dbPath, options: options);
+    if (!upgraded || dbPath == inMemoryDatabasePath) return db;
+
+    // Las consultas de la migración en sqflite FFI pueden retener una
+    // sentencia del esquema anterior e impedir un checkpoint de WAL.
+    // Entrega una conexión nueva después de confirmar la migración.
+    await db.close();
+    return factory.openDatabase(dbPath, options: options);
   }
 
   Future<void> _upgradeSchema(
@@ -181,6 +204,7 @@ class AppDatabase {
     if (oldVersion < 21) await _addIdentificationClarificationColumns(db);
     if (oldVersion < 22) await allowAccountPasswordInAudit(db);
     if (oldVersion < 23) await upgradeNeedsValidityAndRounds(db);
+    if (oldVersion < 24) await upgradeLocalConfirmationAndNeedHistory(db);
   }
 
   Future<void> _addIdentificationClarificationColumns(Database db) async {
@@ -216,6 +240,7 @@ class AppDatabase {
   }
 
   Future<void> close() async {
+    await _opening;
     await _db?.close();
     _db = null;
   }

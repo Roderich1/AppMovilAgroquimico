@@ -164,10 +164,9 @@ class _OwnerCredentialScreenState extends ConsumerState<OwnerCredentialScreen> {
                   const Padding(
                     padding: EdgeInsets.all(16),
                     child: Text(
-                      'Configurar un PIN es opcional. Le permite autorizar sin conexión las '
-                      'acciones que sólo la persona titular puede aprobar: revertir una '
-                      'operación o revisar una operación tardía. Si no configura un PIN, puede '
-                      'usar la contraseña de su cuenta con conexión. El PIN no se guarda en el '
+                      'Configurar un PIN es opcional. Las operaciones locales se '
+                      'confirman en la pantalla de cada acción, también sin conexión. '
+                      'El PIN no se guarda en el '
                       'respaldo y no sirve para descifrar copias: la clave de '
                       'recuperación del respaldo es otra.',
                     ),
@@ -272,8 +271,8 @@ bool _sameOwner(OwnerBindingContext binding, OwnerBindingContext? current) =>
     current?.personId == binding.personId &&
     current?.scope == binding.scope;
 
-/// Solicita una autorización para la operación con el método de este titular.
-Future<OwnerAuthorization?> requestOwnerAuthorization(
+/// Confirma una acción local con el vínculo vigente de esta instalación.
+Future<OwnerAuthorization?> requestLocalOwnerConfirmation(
   BuildContext context,
   WidgetRef ref, {
   required AuthorizationPurpose purpose,
@@ -286,224 +285,83 @@ Future<OwnerAuthorization?> requestOwnerAuthorization(
   final binding = await readBinding();
   if (!context.mounted) return null;
   if (binding == null) {
-    await _showAuthorizationUnavailable(
+    await _showConfirmationUnavailable(
       context,
       title,
-      'Para autorizar esta acción, active la aplicación y elija al titular.',
+      'Active la aplicación y elija al titular.',
     );
     return null;
   }
-  final credential = ref.read(localOwnerCredentialProvider);
-  final status = await credential.status(binding);
-  if (!context.mounted) return null;
-  final blocked = switch (status.state) {
-    CredentialState.locked =>
-      'Demasiados intentos. Espere antes de volver a intentarlo.',
-    CredentialState.requiresOnlineReset => 'El PIN quedó bloqueado. Restablézcalo en Ajustes y datos › PIN del titular.',
-    CredentialState.unreadable => 'No se pudo leer el PIN. Restablézcalo en Ajustes y datos › PIN del titular.',
-    _ => null,
-  };
-  if (blocked != null) {
-    await _showAuthorizationUnavailable(context, title, blocked);
-    return null;
-  }
-  final usePin = status.canVerify;
-  return showDialog<OwnerAuthorization>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _OwnerAuthorizationDialog(
-      title: title,
-      effects: effects,
-      usePin: usePin,
-      onVerify: (email, secret) async {
-        if (usePin) {
-          return credential.verify(
-            pin: secret,
-            purpose: purpose,
-            subjectRef: subjectRef,
-            binding: binding,
-          );
-        }
-
-        final authorization = await credential.authorizeWithPassword(
-          email: email,
-          password: secret,
+  try {
+    return await ref
+        .read(localOwnerCredentialProvider)
+        .confirmLocally(
           purpose: purpose,
           subjectRef: subjectRef,
           binding: binding,
+          confirm: () async {
+            final confirmed = await showDialog<bool>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: Text(title),
+                content: Text(effects),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Cancelar'),
+                  ),
+                  FilledButton(
+                    key: const Key('local-confirm-action'),
+                    onPressed: () => Navigator.pop(dialogContext, true),
+                    child: const Text('Confirmar'),
+                  ),
+                ],
+              ),
+            );
+            if (confirmed != true || !context.mounted) return false;
+            String? blocked;
+            try {
+              blocked = await revalidate?.call();
+              if (!_sameOwner(binding, await readBinding())) {
+                blocked = 'cambió el titular. Abra la operación de nuevo';
+              }
+            } on Object {
+              blocked = 'no se pudo comprobar el estado de la operación';
+            }
+            if (!context.mounted) return false;
+            if (blocked != null) {
+              await _showConfirmationUnavailable(
+                context,
+                title,
+                'No se puede continuar: $blocked.',
+              );
+              return false;
+            }
+            return true;
+          },
         );
-        final current = await readBinding();
-        if (!_sameOwner(binding, current)) {
-          throw const CredentialException(
-            'Cambió el titular. Abra la operación de nuevo.',
-          );
-        }
-        final String? stale;
-        try {
-          stale = await revalidate?.call();
-        } on Object {
-          throw const CredentialException(
-            'No se pudo comprobar el estado de la operación. Vuelva a intentarlo.',
-          );
-        }
-        if (stale != null) {
-          throw CredentialException('No se puede continuar: $stale.');
-        }
-        return authorization;
-      },
-    ),
-  );
+  } on OwnerAuthorizationRejected catch (error) {
+    if (context.mounted) {
+      await _showConfirmationUnavailable(context, title, error.reason);
+    }
+    return null;
+  }
 }
 
-Future<void> _showAuthorizationUnavailable(
+Future<void> _showConfirmationUnavailable(
   BuildContext context,
   String title,
   String message,
 ) => showDialog<void>(
   context: context,
-  builder: (context) => AlertDialog(
+  builder: (dialogContext) => AlertDialog(
     title: Text(title),
     content: Text(message),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: () => Navigator.pop(dialogContext),
         child: const Text('Volver'),
       ),
     ],
   ),
 );
-
-class _OwnerAuthorizationDialog extends StatefulWidget {
-  const _OwnerAuthorizationDialog({
-    required this.title,
-    required this.effects,
-    required this.onVerify,
-    required this.usePin,
-  });
-
-  final String title;
-  final String effects;
-  final bool usePin;
-  final Future<OwnerAuthorization> Function(String email, String secret)
-  onVerify;
-
-  @override
-  State<_OwnerAuthorizationDialog> createState() =>
-      _OwnerAuthorizationDialogState();
-}
-
-class _OwnerAuthorizationDialogState extends State<_OwnerAuthorizationDialog> {
-  final _email = TextEditingController();
-  final _secret = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _secret.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (_busy) return;
-    if (!widget.usePin &&
-        (_email.text.trim().isEmpty || _secret.text.isEmpty)) {
-      setState(() => _error = 'Ingrese el correo y la contraseña del titular.');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final authorization = await widget.onVerify(
-        _email.text.trim(),
-        _secret.text,
-      );
-      if (mounted) Navigator.pop(context, authorization);
-    } on CredentialException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } on Object {
-      if (mounted) {
-        setState(() => _error = 'No se pudo autorizar. Vuelva a intentarlo.');
-      }
-    } finally {
-      if (mounted) _secret.clear();
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(widget.effects, key: const Key('owner-pin-effects')),
-          const SizedBox(height: 12),
-          if (!widget.usePin) ...[
-            const Text(
-              'Para autorizar con su cuenta necesita conexión a internet.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('owner-account-email'),
-              controller: _email,
-              enabled: !_busy,
-              autofocus: true,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Correo del titular',
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          TextField(
-            key: Key(
-              widget.usePin ? 'owner-pin-input' : 'owner-account-password',
-            ),
-            controller: _secret,
-            enabled: !_busy,
-            autofocus: widget.usePin,
-            obscureText: true,
-            keyboardType: widget.usePin
-                ? TextInputType.number
-                : TextInputType.visiblePassword,
-            maxLength: widget.usePin ? 6 : null,
-            inputFormatters: widget.usePin
-                ? [FilteringTextInputFormatter.digitsOnly]
-                : null,
-            enableSuggestions: false,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: widget.usePin
-                  ? 'PIN del titular'
-                  : 'Contraseña de la cuenta',
-              counterText: '',
-            ),
-            onSubmitted: (_) => _submit(),
-          ),
-          if (_error != null)
-            Text(_error!, key: const Key('owner-authorization-error')),
-          if (_busy) const LinearProgressIndicator(),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.pop(context),
-        child: const Text('Cancelar'),
-      ),
-      FilledButton(
-        key: Key(widget.usePin ? 'owner-pin-submit' : 'owner-account-submit'),
-        onPressed: _busy ? null : _submit,
-        child: const Text('Autorizar'),
-      ),
-    ],
-  );
-}

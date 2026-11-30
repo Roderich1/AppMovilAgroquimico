@@ -119,6 +119,7 @@ class OwnerOnlineVerification {
 
 /// Métodos de verificación registrados en la auditoría local.
 abstract final class OwnerVerificationMethod {
+  static const confirmation = 'LOCAL_CONFIRMATION';
   static const pin = 'LOCAL_PIN';
   static const password = 'ACCOUNT_PASSWORD';
 }
@@ -137,11 +138,14 @@ class OwnerAuthorization {
     required CredentialStorage issuer,
     required this.method,
     Object? passwordEpoch,
-  }) : _issuer = issuer,
+    Object? confirmationEpoch,
+  }) : _confirmationEpoch = confirmationEpoch,
+       _issuer = issuer,
        _passwordEpoch = passwordEpoch;
 
   final CredentialStorage _issuer;
   final Object? _passwordEpoch;
+  final Object? _confirmationEpoch;
 
   final String id;
   final AuthorizationPurpose purpose;
@@ -371,6 +375,14 @@ class LocalOwnerCredential {
   // Se invalida al configurar un PIN, cambiar de sesión o restaurar la base.
   static final _passwordEpochs = Expando<Object>('owner-password-epoch');
 
+  static final _confirmationEpochs = Expando<Object>(
+    'owner-confirmation-epoch',
+  );
+
+  void invalidateLocalConfirmations() {
+    _confirmationEpochs[_storage] = null;
+  }
+
   void invalidatePasswordAuthorizations() {
     _passwordEpochs[_storage] = null;
   }
@@ -433,6 +445,10 @@ class LocalOwnerCredential {
   /// Valida el emisor y la vigencia de la credencial al consumir el permiso.
   bool accepts(OwnerAuthorization authorization) {
     if (!identical(authorization._issuer, _storage)) return false;
+    final confirmationEpoch = authorization._confirmationEpoch;
+    if (confirmationEpoch != null) {
+      return identical(confirmationEpoch, _confirmationEpochs[_storage]);
+    }
     final passwordEpoch = authorization._passwordEpoch;
     if (passwordEpoch != null) {
       return identical(passwordEpoch, _passwordEpochs[_storage]);
@@ -635,6 +651,37 @@ class LocalOwnerCredential {
         passwordEpoch: epoch,
       );
     });
+  }
+
+  /// Emite un comprobante después de una confirmación explícita en pantalla.
+  /// Identifica el vínculo local de la instalación, sin verificar credenciales.
+  Future<OwnerAuthorization?> confirmLocally({
+    required AuthorizationPurpose purpose,
+    required String subjectRef,
+    required OwnerBindingContext binding,
+    required Future<bool> Function() confirm,
+  }) async {
+    final epoch = _confirmationEpochs[_storage] ??= Object();
+    if (!await confirm()) return null;
+    if (!identical(epoch, _confirmationEpochs[_storage])) {
+      throw const OwnerAuthorizationRejected(
+        'Cambió la sesión o la base de datos. Abra la operación de nuevo.',
+      );
+    }
+    final id = _randomId();
+    return OwnerAuthorization._(
+      id: id,
+      purpose: purpose,
+      subjectRef: subjectRef,
+      enrolmentId: id,
+      method: OwnerVerificationMethod.confirmation,
+      confirmationEpoch: epoch,
+      bindingId: binding.bindingId,
+      personId: binding.personId,
+      scope: binding.scope,
+      verifiedAt: _clock(),
+      issuer: _storage,
+    );
   }
 
   OwnerAuthorization _authorization({

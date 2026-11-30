@@ -6,7 +6,7 @@ import 'package:sqflite/sqflite.dart' show Database;
 import '../../domain/restore_ownership.dart';
 
 const int backupFormatVersionConst = 1;
-const String backupAppVersionConst = '1.0.0';
+const String backupAppVersionConst = '1.1.0';
 
 const List<String> backupRequiredTablesConst = <String>[
   'persons',

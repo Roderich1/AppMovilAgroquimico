@@ -527,7 +527,10 @@ void main() {
     );
     addTearDown(database.close);
     final container = ProviderContainer(
-      overrides: [databaseProvider.overrideWithValue(database)],
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        installationAccessProvider.overrideWith(_NeverEvaluated.new),
+      ],
     );
     addTearDown(container.dispose);
     expect(container.read(repositoryProvider), isA<AgroRepository>());

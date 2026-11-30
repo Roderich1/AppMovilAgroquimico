@@ -49,7 +49,7 @@ Las secciones 1 a 10 conservan el texto con el que se propuso. Donde describían
 
 El riesgo del §8 se acepta tal como está declarado y el código no cambia. Lo que lo reduce sigue siendo lo mismo:
 - un servicio de accesibilidad sólo actúa si la persona lo activó;
-- la clave sólo se muestra al crearla, al volver a verla con el PIN y al escribirla para recuperar.
+- la clave sólo se muestra al crearla, al volver a verla mediante confirmación local y al escribirla para recuperar.
 
 ### 0.4 Pruebas que siguen pendientes y condiciones para producción
 
@@ -172,7 +172,7 @@ Cada copia tiene su propia clave, de modo que el nonce nunca se reutiliza con la
 - **Fuera del auto-backup de Android:** ningún dominio de la app entra en el respaldo automático ni en la transferencia entre dispositivos (§3.8).
 - **Sin escrow ni recuperación centralizada:** no hay escrow administrativo, ni clave maestra, ni copia en el servidor, ni recuperación por parte de la Directiva.
 - **Nada se registra en logs:** ni la clave ni el `toString()` de sus objetos.
-- **Mostrarla de nuevo o cambiarla es una acción deliberada.** Exige una `OwnerAuthorization` de un solo uso (`LocalOwnerCredential.verify(pin:, purpose:, subjectRef:)` de A, propósitos `SHOW_BACKUP_RECOVERY_KEY` y `ROTATE_BACKUP_RECOVERY_KEY`, `subjectRef` = `keyId` en hex), consumida contra el vínculo vigente. La credencial autoriza, pero nunca se usa para derivar la clave. **El llavero exige y consume la autorización**, no la pantalla: `revealActive(authorization:)` y `startRotation(authorization:)` llaman al consumidor inyectado (`consumeOwnerAuthorization` de A en la composición) contra el `keyId`, y con una clave activa no nace otra pendiente sin `startRotation`. Revisión de B, C2. Una clave **pendiente** (la primera o la de una rotación ya autorizada) se puede volver a mostrar sin otra autorización hasta que se confirme o se descarte: es deliberado, porque nada se ha cifrado con ella ni se cifrará antes de confirmarla. En esta rama el consumidor y el punto de enganche de la interfaz (`backupKeyAuthorizationConsumerProvider` y `backupKeyAuthorizerProvider`) **fallan cerrados** y se conectan en la composición. El primer enrolamiento de la clave no pide PIN: nada depende todavía de ella.
+- **Mostrarla de nuevo o cambiarla es una acción deliberada.** La app muestra los efectos y pide confirmación local, incluso sin conexión y con independencia del PIN configurado. El llavero consume la `OwnerAuthorization` de un solo uso en `revealActive` o `startRotation` para la clave activa y el propósito específico. El comprobante pertenece al vínculo vigente y no contiene secretos. Una clave pendiente puede verse de nuevo hasta que se confirme o se descarte. Al rotar la clave, las copias anteriores siguen requiriendo la clave original.
   - *Aclaración del 2026-10-24:* «en esta rama» describe la rama antes del puente con F03. En `main` `1d77c14` los dos puntos están conectados: `backupKeyAuthorizationConsumerProvider` llama a `consumeOwnerAuthorization` y `backupKeyAuthorizerProvider` pide el PIN con `requestOwnerAuthorization` (`lib/services/backup/remote_backup_providers.dart`; HOST §7). En el teléfono, en la segunda ronda DEVICE (árbol `d6d9c8c`), la clave se negó sin PIN (D6a), se mostró con el PIN correcto (D6d), el PIN anterior se rechazó (D3c) y se probó cambiar y cancelar (D6e).
 
 ### 3.4 Confirmación antes de depender de la copia cifrada
@@ -436,7 +436,7 @@ En cada oportunidad de mantenimiento (al abrir la sección de respaldos, antes d
   - **Qué se vio:** en el ensayo DEVICE de A sobre la composición `bfee4dc`, `uiautomator` leyó el texto de dos claves pendientes, en `content-desc` y en el campo de confirmación. Cualquier servicio de accesibilidad con permiso puede leer lo mismo. A las descartó antes de activarlas, así que nunca protegieron ninguna copia.
   - **No es una regresión:** es el límite de la marca, que sólo actúa sobre la composición de la ventana (capturas, grabación y recientes).
   - **Por qué no se oculta:** quitar la semántica a la clave dejaría sin poder anotarla ni confirmarla a quien usa TalkBack. **Ocultarla o no es decisión de Roderich.** Hasta que decida, el código no cambia y el riesgo se declara.
-  - **Lo que reduce el riesgo:** el servicio de accesibilidad debe estar activado por la persona en Ajustes. La clave sólo se muestra al crearla, al volver a verla con el PIN y al escribirla para recuperar.
+  - **Lo que reduce el riesgo:** el servicio de accesibilidad debe estar activado por la persona en Ajustes. La clave sólo se muestra al crearla, al volver a verla mediante confirmación local y al escribirla para recuperar.
   - *Aclaración del 2026-10-24:* **Roderich decidió mantener la accesibilidad de la clave para TalkBack** (§0.3). La semántica no se oculta y el riesgo se acepta tal como está declarado. `FLAG_SECURE` no protege frente a los servicios de accesibilidad autorizados.
 
 ## 9. Pruebas previstas

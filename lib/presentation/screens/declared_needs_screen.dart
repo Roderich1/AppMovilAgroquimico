@@ -9,11 +9,13 @@ import '../../domain/numeric_input.dart';
 import '../../domain/sync/declared_need_models.dart';
 import '../../domain/sync/sync_types.dart';
 import '../../services/sync/sync_providers.dart';
+import '../../services/sync/union_refresh.dart';
 import '../theme/agro_theme.dart';
 import '../widgets/agro_ui.dart';
 import '../widgets/common.dart';
 import '../widgets/rdm_c_page.dart';
 import '../widgets/sync_status_banner.dart';
+import '../widgets/union_updates.dart';
 
 /// Necesidad declarada al sindicato (F06-COLL-04, F06 §3): lo que el
 /// agricultor solicita expresamente para una campaña. No nace de planes,
@@ -27,6 +29,7 @@ class DeclaredNeedsScreen extends ConsumerStatefulWidget {
 
 class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
   late Future<List<DeclaredNeed>> needs;
+  bool _preparingRepublication = false;
 
   DeclaredNeedGateway get _store => ref.read(declaredNeedGatewayProvider);
 
@@ -249,7 +252,18 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
                         : 'Anulada',
                   ),
                   subtitle: Text(
-                    'Versión ${version.version} · ${formatDate(version.createdAt)}',
+                    [
+                      'Versión ${version.version} · ${formatDate(version.createdAt)}',
+                      'Referencia: ${formatDate(version.referenceDate)}',
+                      if (version.roundVersion case final round?)
+                        'Ronda $round'
+                      else
+                        'Ronda sin dato',
+                      if (version.status == DeclaredNeedStatus.active)
+                        version.validUntil == null
+                            ? 'Vigencia sin dato'
+                            : 'Vence el ${formatDate(version.validUntil)}',
+                    ].join('\n'),
                   ),
                 ),
             ],
@@ -263,6 +277,73 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _republish(DeclaredNeed need) async {
+    final operationId = need.syncOperationId;
+    if (_preparingRepublication || operationId == null) return;
+    _preparingRepublication = true;
+    try {
+      final controller = ref.read(syncControllerProvider.notifier);
+      await controller.refreshNeedRounds();
+      final current = (await _store.needs())
+          .where((row) => row.id == need.id)
+          .firstOrNull;
+      final round = current?.centralRoundVersion;
+      if (!mounted) return;
+      _reload();
+      if (current == null ||
+          !current.isPreviousRound ||
+          current.syncStatus != OutboxStatus.acked ||
+          current.syncOperationId != operationId ||
+          current.currentVersion != need.currentVersion ||
+          round == null) {
+        throw DeclaredNeedException(
+          'La declaración cambió. Vuelva a consultarla.',
+        );
+      }
+      final view = await controller.operationView(operationId);
+      final contribution = view.contribution;
+      if (!mounted) return;
+      if (contribution == null ||
+          !{'ARCHIVED', 'ACTIVE', 'CANCELLED'}.contains(contribution.status)) {
+        throw DeclaredNeedException(
+          'El sindicato tiene otra declaración por revisar. Revísela antes de publicar de nuevo.',
+        );
+      }
+      final initial = current.isExpiredOn(DateTime.now())
+          ? null
+          : DateTime.tryParse(current.validUntil ?? '');
+      final validUntil = await _pickValidity(initialDate: initial);
+      if (validUntil == null || !mounted) return;
+      final amount = formatQuantity(
+        current.quantityBase!,
+        current.baseUnit.majorUnit,
+      );
+      final detail = contribution.status == 'ACTIVE'
+          ? 'Ya existe una declaración vigente de esta cuenta. Si confirma, '
+                'publicará $amount en su lugar.'
+          : 'Publicará $amount en la ronda actual.';
+      final confirmed = await _confirmDeclaration(
+        'Publicar de nuevo «${current.productName}».',
+        detail:
+            '$detail Vigencia hasta el ${formatDate(validUntil.toIso8601String())}.',
+      );
+      if (!mounted || !confirmed) return;
+      await _store.republishPreviousRound(
+        need: current,
+        currentRound: round,
+        view: view,
+        validUntil: validUntil,
+      );
+      if (!mounted) return;
+      showSuccess(context, _savedMessage('Declaración guardada', 'la'));
+      _afterEnqueue();
+    } on Object catch (error) {
+      if (mounted) showError(context, error);
+    } finally {
+      _preparingRepublication = false;
+    }
   }
 
   Future<void> _resolve(DeclaredNeed need) async {
@@ -389,7 +470,18 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
     // C-02: el motivo por el que el worker no envía (sin acceso verificado,
     // otra cuenta, 403, 422, sin red) se muestra aquí, no sólo en
     // Sincronización.
-    return _page(ref.watch(syncControllerProvider));
+    ref.listen(
+      unionRefreshProvider.select(
+        (feeds) => feeds[UnionFeed.references]?.lastRead,
+      ),
+      (previous, next) {
+        if (next != null && next != previous) _reload();
+      },
+    );
+    return UnionUpdates(
+      feeds: const {UnionFeed.references},
+      child: _page(ref.watch(syncControllerProvider)),
+    );
   }
 
   Widget _page(SyncState sync) => RdmCPage(
@@ -449,6 +541,7 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
                   onHistory: () => _history(need),
                   onWithdraw: () => _withdraw(need),
                   onResolve: () => _resolve(need),
+                  onRepublish: () => _republish(need),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -481,6 +574,7 @@ class _NeedCard extends StatelessWidget {
     required this.onHistory,
     required this.onWithdraw,
     required this.onResolve,
+    required this.onRepublish,
   });
 
   final DeclaredNeed need;
@@ -490,11 +584,13 @@ class _NeedCard extends StatelessWidget {
   final VoidCallback onHistory;
   final VoidCallback onWithdraw;
   final VoidCallback onResolve;
+  final VoidCallback onRepublish;
 
   @override
   Widget build(BuildContext context) {
     final active = need.status == DeclaredNeedStatus.active;
     final expired = active && need.isExpiredOn(DateTime.now());
+    final previousRound = active && need.isPreviousRound;
     return Material(
       color: AgroColors.surface,
       shape: RoundedRectangleBorder(
@@ -525,11 +621,16 @@ class _NeedCard extends StatelessWidget {
                     Text(need.productName, style: AgroText.value),
                     Text(need.campaignName, style: AgroText.detail),
                     if (!active) Text('Retirada', style: AgroText.question),
+                    if (previousRound)
+                      Text('Ronda anterior', style: AgroText.question)
+                    else if (active &&
+                        need.centralRoundVersion != need.roundVersion)
+                      Text('Ronda sin confirmar', style: AgroText.detail),
                     if (active && need.validUntil != null)
                       Text(
                         expired
                             ? 'Vigencia vencida: ${formatDate(need.validUntil)}'
-                            : 'Vigente hasta: ${formatDate(need.validUntil)}',
+                            : 'Vence el ${formatDate(need.validUntil)}',
                         style: expired
                             ? AgroText.detail.copyWith(
                                 color: AgroColors.caution,
@@ -561,15 +662,22 @@ class _NeedCard extends StatelessWidget {
                                 : 'Resolver conflicto',
                           ),
                         ),
-                      TextButton(
-                        onPressed: onEdit,
-                        child: Text(
-                          // Sin «…»: en la tarjeta parecía un rótulo recortado
-                          // (revisión C-2).
-                          active ? 'Cambiar cantidad' : 'Declarar de nuevo',
+                      if (previousRound &&
+                          need.syncStatus == OutboxStatus.acked)
+                        TextButton(
+                          onPressed: onRepublish,
+                          child: const Text('Publicar en la ronda actual'),
                         ),
-                      ),
-                      if (active && !need.needsResolution)
+                      if (!previousRound)
+                        TextButton(
+                          onPressed: onEdit,
+                          child: Text(
+                            // Sin «…»: en la tarjeta parecía un rótulo recortado
+                            // (revisión C-2).
+                            active ? 'Cambiar cantidad' : 'Declarar de nuevo',
+                          ),
+                        ),
+                      if (active && !previousRound && !need.needsResolution)
                         TextButton(
                           key: Key('need-renew-${need.id}'),
                           onPressed: onRenew,
@@ -582,7 +690,7 @@ class _NeedCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (active)
+                if (active && !previousRound)
                   RdmCOptionsMenu(
                     tooltip: 'Opciones de la necesidad',
                     onSelected: (_) => onWithdraw(),

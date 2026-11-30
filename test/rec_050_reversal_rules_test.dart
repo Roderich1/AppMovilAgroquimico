@@ -355,7 +355,7 @@ void main() {
     }
 
     // RF-13: the titular is bound and has a PIN; the screens ask for the reason
-    // and the PIN (docs/architecture/F04_RF13_RF03_ACTOR_Y_TARDIAS.md §1.1).
+    // and confirmation without asking for the configured PIN.
     late LocalOwnerCredential credential;
     Future<void> enrolTitular() async {
       final bound = await seedActivatedInstallation(database);
@@ -365,8 +365,6 @@ void main() {
         scope: memberA,
       );
       credential = (await TestOwnerPin.enrolled(binding)).credential;
-      // El repositorio de las pantallas acepta sólo autorizaciones con el PIN
-      // configurado en la instalación.
       repo = AgroRepository(database, ownerCredential: () => credential);
     }
 
@@ -374,11 +372,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('approval-reason')), reason);
       await tester.tap(find.byKey(const Key('approval-continue')));
       await settle(tester);
-      await tester.enterText(
-        find.byKey(const Key('owner-pin-input')),
-        '284917',
-      );
-      await tester.tap(find.byKey(const Key('owner-pin-submit')));
+      await tester.tap(find.byKey(const Key('local-confirm-action')));
       await settle(tester, frames: 30);
     }
 
@@ -466,7 +460,7 @@ void main() {
       expect(notes, {'Factura duplicada'});
       final audit = (await tester.runAsync(() => db.query('reversal_audit')))!;
       expect(audit.single['reason'], 'Factura duplicada');
-      expect(audit.single['actor_method'], 'LOCAL_PIN');
+      expect(audit.single['actor_method'], 'LOCAL_CONFIRMATION');
     });
 
     testWidgets('revertir una transferencia pide confirmación; cancelar no '
