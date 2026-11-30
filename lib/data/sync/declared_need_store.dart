@@ -145,7 +145,7 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
 
   /// Vínculos de la necesidad. Un valor nuevo exige vínculos vigentes; una
   /// retirada sólo que existan (Central admite retirar en campaña cerrada).
-  Future<ContributionTarget> _target(
+  Future<({ContributionTarget target, String tenantId})> _target(
     DatabaseExecutor txn, {
     required int ownerBindingId,
     required int campaignId,
@@ -176,12 +176,15 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         'No se puede declarar un valor nuevo: $detail',
       );
     }
-    return ContributionTarget(
-      ownerBindingId: ownerBindingId,
-      projectionType: ProjectionType.declaredNeed,
-      campaignRef: campaign.campaignRef,
-      productRef: product.productRef,
-      baseUnit: product.baseUnit,
+    return (
+      target: ContributionTarget(
+        ownerBindingId: ownerBindingId,
+        projectionType: ProjectionType.declaredNeed,
+        campaignRef: campaign.campaignRef,
+        productRef: product.productRef,
+        baseUnit: product.baseUnit,
+      ),
+      tenantId: campaign.tenantId,
     );
   }
 
@@ -189,6 +192,17 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
     if (quantityBase < 0 || quantityBase > maxBaseQuantity) {
       throw DeclaredNeedException('La cantidad no es válida.');
     }
+  }
+
+  String _validatedValidUntilDay(DateTime validUntil) {
+    final day = _day(validUntil);
+    final today = _day(_clock());
+    if (day.compareTo(today) < 0) {
+      throw DeclaredNeedException(
+        'La fecha de vigencia no puede ser anterior a hoy.',
+      );
+    }
+    return day;
   }
 
   Future<void> _recordVersion(
@@ -217,8 +231,12 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
     required DateTime referenceDate,
     required int productId,
     required int quantityBase,
-  }) {
+    DateTime? validUntil,
+  }) async {
     _checkQuantity(quantityBase);
+    final validUntilDay = validUntil == null
+        ? null
+        : _validatedValidUntilDay(validUntil);
     return _write((txn) async {
       final owner = await _activeOwner(txn);
       final campaign = await campaignForDate(txn, referenceDate);
@@ -243,6 +261,11 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         productId: productId,
         quantityBase: quantityBase,
         referenceDay: referenceDay,
+        validUntilDay:
+            validUntilDay ??
+            (existing.isEmpty
+                ? null
+                : existing.single['valid_until'] as String?),
         existing: existing.isEmpty ? null : existing.single,
       );
     });
@@ -251,8 +274,15 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
   /// Nuevo total para una necesidad existente: SUPERSEDE (o PUBLISH si
   /// estaba retirada). La campaña y el producto no cambian.
   @override
-  Future<int> updateQuantity(int needId, int quantityBase) {
+  Future<int> updateQuantity(
+    int needId,
+    int quantityBase, {
+    DateTime? validUntil,
+  }) async {
     _checkQuantity(quantityBase);
+    final validUntilDay = validUntil == null
+        ? null
+        : _validatedValidUntilDay(validUntil);
     return _write((txn) async {
       final need = await _need(txn, needId);
       return _setValue(
@@ -262,6 +292,39 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         productId: need['product_id']! as int,
         quantityBase: quantityBase,
         referenceDay: need['reference_date']! as String,
+        validUntilDay: validUntilDay ?? (need['valid_until'] as String?),
+        existing: need,
+      );
+    });
+  }
+
+  /// Renueva la vigencia (y opcionalmente actualiza cantidad) enviando una
+  /// sustitución con `valid_until` vigente y la ronda actual.
+  @override
+  Future<int> renewValidity(
+    int needId, {
+    required DateTime validUntil,
+    int? quantityBase,
+  }) async {
+    if (quantityBase != null) _checkQuantity(quantityBase);
+    final validUntilDay = _validatedValidUntilDay(validUntil);
+    return _write((txn) async {
+      final need = await _need(txn, needId);
+      if (DeclaredNeedStatus.fromCode(need['status']) !=
+          DeclaredNeedStatus.active) {
+        throw DeclaredNeedException(
+          'No se puede renovar una necesidad anulada.',
+        );
+      }
+      final nextQty = quantityBase ?? (need['quantity_base']! as int);
+      return _setValue(
+        txn,
+        owner: need['owner_binding_id']! as int,
+        campaignId: need['campaign_id']! as int,
+        productId: need['product_id']! as int,
+        quantityBase: nextQty,
+        referenceDay: need['reference_date']! as String,
+        validUntilDay: validUntilDay,
         existing: need,
       );
     });
@@ -274,22 +337,38 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
     required int productId,
     required int quantityBase,
     required String referenceDay,
+    required String? validUntilDay,
     required Map<String, Object?>? existing,
   }) async {
     final now = _now();
-    final target = await _target(
+    final targetInfo = await _target(
       txn,
       ownerBindingId: owner,
       campaignId: campaignId,
       productId: productId,
       newValue: true,
     );
+    final target = targetInfo.target;
+    final boundRound = await CentralBindingStore.roundVersionFor(
+      txn,
+      tenantId: targetInfo.tenantId,
+      campaignRef: target.campaignRef,
+      productRef: target.productRef,
+      baseUnit: target.baseUnit,
+    );
+    final effectiveRound =
+        boundRound ?? (existing?['round_version'] as int? ?? 1);
+    final sendRound = (validUntilDay != null || boundRound != null)
+        ? effectiveRound
+        : null;
     final prior = await SyncOutboxStore.latestEffective(txn, target);
     final operationId = await SyncOutboxStore.applyPlan(
       txn,
       planIntention(prior, ValueIntent(quantityBase)),
       target,
       now: now,
+      validUntil: validUntilDay,
+      roundVersion: sendRound,
       random: _random,
     );
     final int needId;
@@ -303,6 +382,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         'status': DeclaredNeedStatus.active.code,
         'quantity_base': quantityBase,
         'reference_date': referenceDay,
+        'valid_until': validUntilDay,
+        'round_version': effectiveRound,
         'current_version': version,
         'updated_at': now,
       });
@@ -314,6 +395,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         {
           'status': DeclaredNeedStatus.active.code,
           'quantity_base': quantityBase,
+          'valid_until': validUntilDay,
+          'round_version': effectiveRound,
           'current_version': version,
           'updated_at': now,
         },
@@ -348,13 +431,13 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
 
   Future<void> _withdraw(Transaction txn, Map<String, Object?> need) async {
     final now = _now();
-    final target = await _target(
+    final target = (await _target(
       txn,
       ownerBindingId: need['owner_binding_id']! as int,
       campaignId: need['campaign_id']! as int,
       productId: need['product_id']! as int,
       newValue: false,
-    );
+    )).target;
     final prior = await SyncOutboxStore.latestEffective(txn, target);
     final operationId = await SyncOutboxStore.applyPlan(
       txn,
@@ -397,6 +480,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
     required int needId,
     required ConflictChoice choice,
     required OperationView view,
+    DateTime? validUntil,
+    int? roundVersion,
   }) => _write((txn) async {
     final need = await _need(txn, needId);
     final owner = await _activeOwner(txn);
@@ -409,44 +494,94 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         DeclaredNeedStatus.fromCode(need['status']) ==
         DeclaredNeedStatus.active;
     final sendsValue = active && choice == ConflictChoice.keepMine;
-    final target = await _target(
+    final validUntilDayOverride = validUntil == null
+        ? null
+        : _validatedValidUntilDay(validUntil);
+    final targetInfo = await _target(
       txn,
       ownerBindingId: owner,
       campaignId: need['campaign_id']! as int,
       productId: need['product_id']! as int,
       newValue: sendsValue,
     );
+    final target = targetInfo.target;
     final conflict = await SyncOutboxStore.latestEffective(txn, target);
     final contribution = view.contribution;
+    final isRoundStale = conflict?.lastCode == 'ROUND_STALE';
     final head = contribution?.headOperationId;
     if (conflict == null ||
         conflict.status != OutboxStatus.conflict ||
         conflict.resolvedAt != null ||
         conflict.operationId != view.ack.operationId ||
         contribution == null ||
-        head == null) {
+        (!isRoundStale && head == null) ||
+        (isRoundStale && view.ack.code != 'ROUND_STALE')) {
       throw DeclaredNeedException(
         'El estado del conflicto cambió. Vuelva a consultarlo.',
       );
     }
     final now = _now();
+    final startsNewRound =
+        isRoundStale && sendsValue && contribution.status == 'ARCHIVED';
+    final resolvedHead = startsNewRound ? null : head;
+    final resolvedHeadKind = resolvedHead == null
+        ? null
+        : contribution.headKind;
     await SyncOutboxStore.markConflictResolved(
       txn,
       conflict,
-      headOperationId: head,
-      headKind: contribution.headKind,
+      headOperationId: resolvedHead,
+      headKind: resolvedHeadKind,
       now: now,
     );
-    final planned = actionFor(
-      sendsValue
-          ? ValueIntent(need['quantity_base']! as int)
-          : const CancelIntent(),
-      CausalContext(
-        predecessorOperationId: head,
-        predecessorKind: contribution.headKind,
-        reconciliationReference: contribution.reconciliationReference,
-      ),
+    final causal = CausalContext(
+      predecessorOperationId: resolvedHead,
+      predecessorKind: resolvedHeadKind,
+      reconciliationReference: contribution.reconciliationReference,
     );
+    final boundRound = await CentralBindingStore.roundVersionFor(
+      txn,
+      tenantId: targetInfo.tenantId,
+      campaignRef: target.campaignRef,
+      productRef: target.productRef,
+      baseUnit: target.baseUnit,
+    );
+    final currentLocalRound = (need['round_version'] as int?) ?? 1;
+    if (isRoundStale &&
+        sendsValue &&
+        (boundRound == null ||
+            boundRound <= (conflict.roundVersion ?? currentLocalRound) ||
+            (roundVersion != null && roundVersion != boundRound))) {
+      throw DeclaredNeedException(
+        'Actualice la ronda del sindicato antes de volver a publicar.',
+      );
+    }
+    final nextRound = boundRound ?? currentLocalRound;
+    final nextValidUntil =
+        validUntilDayOverride ?? (need['valid_until'] as String?);
+    if (sendsValue && isRoundStale && nextValidUntil == null) {
+      throw DeclaredNeedException('Indique hasta cuándo necesita el producto.');
+    }
+    if (sendsValue && nextValidUntil != null) {
+      final today = _day(_clock());
+      if (nextValidUntil.compareTo(today) < 0) {
+        throw DeclaredNeedException(
+          'La fecha de vigencia no puede ser anterior a hoy.',
+        );
+      }
+    }
+    final planned = isRoundStale && !sendsValue && resolvedHead == null
+        ? null
+        : actionFor(
+            sendsValue
+                ? ValueIntent(need['quantity_base']! as int)
+                : const CancelIntent(),
+            causal,
+          );
+    final sendRound =
+        (nextValidUntil != null || boundRound != null || isRoundStale)
+        ? nextRound
+        : null;
     // Una sucesora que nunca salió esperaba a la intención en conflicto: pasa
     // a ser la resolución (o se descarta si no hay nada que enviar).
     final waiting = await txn.query(
@@ -468,6 +603,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
       plan,
       target,
       now: now,
+      validUntil: sendsValue ? nextValidUntil : null,
+      roundVersion: sendsValue ? sendRound : null,
       random: _random,
     );
     if (active && choice == ConflictChoice.withdraw) {
@@ -477,6 +614,7 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         {
           'status': DeclaredNeedStatus.cancelled.code,
           'quantity_base': null,
+          'round_version': nextRound,
           'current_version': version,
           'updated_at': now,
         },
@@ -489,6 +627,29 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         version: version,
         status: DeclaredNeedStatus.cancelled,
         quantityBase: null,
+        referenceDate: need['reference_date']! as String,
+        operationId: operationId,
+        now: now,
+      );
+    } else if (isRoundStale && sendsValue) {
+      final version = (need['current_version']! as int) + 1;
+      await txn.update(
+        'declared_needs',
+        {
+          'valid_until': nextValidUntil,
+          'round_version': nextRound,
+          'current_version': version,
+          'updated_at': now,
+        },
+        where: 'id=?',
+        whereArgs: [needId],
+      );
+      await _recordVersion(
+        txn,
+        needId: needId,
+        version: version,
+        status: DeclaredNeedStatus.active,
+        quantityBase: need['quantity_base']! as int,
         referenceDate: need['reference_date']! as String,
         operationId: operationId,
         now: now,
@@ -553,6 +714,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
             status: DeclaredNeedStatus.fromCode(row['status']),
             quantityBase: row['quantity_base'] as int?,
             referenceDate: row['reference_date']! as String,
+            validUntil: row['valid_until'] as String?,
+            roundVersion: (row['round_version'] as int?) ?? 1,
             currentVersion: row['current_version']! as int,
             updatedAt: row['updated_at']! as String,
             syncOperationId: row['sync_operation_id'] as String?,

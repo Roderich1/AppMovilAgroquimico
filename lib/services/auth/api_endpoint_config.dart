@@ -14,6 +14,7 @@ class ApiEndpointConfig {
     '/api/v1/auth/v2/logout',
     '/api/v1/sync/v1/push',
     '/api/v1/sync/v1/references',
+    '/api/v1/sync/v1/need-rounds',
     '/api/v1/me/backups',
     '/api/v1/catalog/identification-requests',
     '/api/v1/me/joint-purchase-calls',

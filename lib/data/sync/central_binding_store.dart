@@ -721,4 +721,41 @@ class CentralBindingStore implements CentralBindingGateway {
 
   static String _cacheKey(OwnerScope scope) =>
       'union.references.v1.${scope.tenantId}.${scope.memberId}';
+
+  Future<void> saveNeedRounds(String tenantId, List<CentralNeedRound> rounds) =>
+      _write((txn) async {
+        final now = _now();
+        await txn.delete(
+          'need_round_bindings',
+          where: 'tenant_id=?',
+          whereArgs: [tenantId],
+        );
+        for (final round in rounds) {
+          await txn.insert('need_round_bindings', {
+            'tenant_id': tenantId,
+            'campaign_ref': round.campaignRef,
+            'product_ref': round.productRef,
+            'base_unit': round.baseUnit.code,
+            'round_version': round.roundVersion,
+            'updated_at': now,
+          });
+        }
+      });
+
+  static Future<int?> roundVersionFor(
+    DatabaseExecutor db, {
+    required String tenantId,
+    required String campaignRef,
+    required String productRef,
+    required BaseUnit baseUnit,
+  }) async {
+    final rows = await db.query(
+      'need_round_bindings',
+      columns: ['round_version'],
+      where: 'tenant_id=? AND campaign_ref=? AND product_ref=? AND base_unit=?',
+      whereArgs: [tenantId, campaignRef, productRef, baseUnit.code],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.single['round_version']! as int;
+  }
 }

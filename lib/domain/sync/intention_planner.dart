@@ -71,8 +71,9 @@ PlannedIntention? actionFor(Intent intent, CausalContext causal) {
     case CancelIntent():
       final cancels =
           causal.predecessorKind == PredecessorKind.value ||
-          (causal.predecessorKind == PredecessorKind.cancel &&
-              causal.reconciliationReference != null);
+          (causal.reconciliationReference != null &&
+              (causal.predecessorKind == PredecessorKind.cancel ||
+                  causal.predecessorKind == null));
       return cancels
           ? (action: SyncAction.cancel, causal: causal, quantityBase: null)
           : null;

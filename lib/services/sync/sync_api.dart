@@ -57,6 +57,7 @@ class SyncApi {
 
   static const _pushPath = '/api/v1/sync/v1/push';
   static const _referencesPath = '/api/v1/sync/v1/references';
+  static const _needRoundsPath = '/api/v1/sync/v1/need-rounds';
 
   Future<PushOutcome> push(OutboxEntry entry, String accessToken) async {
     final AuthHttpResponse response;
@@ -116,6 +117,15 @@ class SyncApi {
     } on CentralReferencesFormatException {
       throw const SyncQueryException(200, 'INVALID_RESPONSE');
     }
+  }
+
+  Future<List<CentralNeedRound>> needRounds(String accessToken) async {
+    final response = await _get(_needRoundsPath, accessToken);
+    final parsed = parseCentralNeedRounds(_decode(response.bodyBytes));
+    if (parsed == null) {
+      throw const SyncQueryException(200, 'INVALID_RESPONSE');
+    }
+    return parsed;
   }
 
   Future<AuthHttpResponse> _get(String path, String accessToken) async {

@@ -65,12 +65,22 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
     if (mounted) _reload();
   }
 
-  Future<bool> _confirmDeclaration(String text) async =>
+  Future<bool> _confirmDeclaration(String text, {String? detail}) async =>
       await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Confirmar declaración'),
-          content: Text(text),
+          content: detail == null
+              ? Text(text)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(text),
+                    const SizedBox(height: 8),
+                    Text(detail, style: AgroText.detail),
+                  ],
+                ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -104,6 +114,9 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
       'Declarar al sindicato: '
       '${formatQuantity(draft.quantityBase, draft.product.baseUnit.majorUnit)} '
       'de ${draft.product.name} para ${draft.campaignName}.',
+      detail:
+          'Hasta cuándo necesita el producto: '
+          '${formatDate(draft.validUntil.toIso8601String())}',
     );
     if (!confirmed || !mounted) return;
     try {
@@ -111,6 +124,7 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
         referenceDate: draft.date,
         productId: draft.product.productId,
         quantityBase: draft.quantityBase,
+        validUntil: draft.validUntil,
       );
       if (mounted) showSuccess(context, _savedMessage('Guardada', 'la'));
       _afterEnqueue();
@@ -128,6 +142,11 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
       ),
     );
     if (quantity == null || !mounted) return;
+    DateTime? newValidity;
+    if (need.validUntil == null || need.isExpiredOn(DateTime.now())) {
+      newValidity = await _pickValidity();
+      if (newValidity == null || !mounted) return;
+    }
     final confirmed = await _confirmDeclaration(
       'Declarar al sindicato: '
       '${formatQuantity(quantity, need.baseUnit.majorUnit)} de '
@@ -136,9 +155,48 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
     );
     if (!confirmed || !mounted) return;
     try {
-      await _store.updateQuantity(need.id, quantity);
+      await _store.updateQuantity(need.id, quantity, validUntil: newValidity);
       if (mounted) {
         showSuccess(context, _savedMessage('Cambio guardado', 'lo'));
+      }
+      _afterEnqueue();
+    } on Object catch (error) {
+      if (mounted) showError(context, error);
+    }
+  }
+
+  Future<DateTime?> _pickValidity({DateTime? initialDate}) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return showDatePicker(
+      context: context,
+      initialDate: initialDate ?? today.add(const Duration(days: 30)),
+      firstDate: today,
+      lastDate: DateTime(2100),
+      helpText: 'Hasta cuándo necesita el producto',
+    );
+  }
+
+  Future<void> _renew(DeclaredNeed need) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final existingDate = need.validUntil == null
+        ? null
+        : DateTime.tryParse(need.validUntil!);
+    final initial = existingDate != null && !existingDate.isBefore(today)
+        ? existingDate.add(const Duration(days: 15))
+        : today.add(const Duration(days: 30));
+    final picked = await _pickValidity(initialDate: initial);
+    if (picked == null || !mounted) return;
+    final confirmed = await _confirmDeclaration(
+      'Renovar vigencia de ${need.productName} para ${need.campaignName} '
+      'hasta ${formatDate(picked.toIso8601String())}.',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await _store.renewValidity(need.id, validUntil: picked);
+      if (mounted) {
+        showSuccess(context, _savedMessage('Vigencia renovada', 'la'));
       }
       _afterEnqueue();
     } on Object catch (error) {
@@ -149,18 +207,18 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
   Future<void> _withdraw(DeclaredNeed need) async {
     final confirmed = await confirmDestructiveAction(
       context,
-      title: 'Anular necesidad',
+      title: 'Retirar declaración',
       detail:
           'Se retira la necesidad de ${need.productName} para '
-          '${need.campaignName}. El historial se conserva y la retirada se '
-          'enviará al sindicato.',
-      confirmLabel: 'Anular',
+          '${need.campaignName} (por ejemplo, si ya compró por su cuenta). '
+          'El historial se conserva y la retirada se enviará al sindicato.',
+      confirmLabel: 'Retirar declaración',
     );
     if (!confirmed || !mounted) return;
     try {
       await _store.withdraw(need.id);
       if (mounted) {
-        showSuccess(context, _savedMessage('Anulación guardada', 'la'));
+        showSuccess(context, _savedMessage('Retiro guardado', 'el'));
       }
       _afterEnqueue();
     } on Object catch (error) {
@@ -211,25 +269,40 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
     final operationId = need.syncOperationId;
     if (operationId == null) return;
     try {
-      final view = await ref
-          .read(syncControllerProvider.notifier)
-          .operationView(operationId);
+      final controller = ref.read(syncControllerProvider.notifier);
+      final view = await controller.operationView(operationId);
+      if (need.isRoundStale) {
+        await controller.refreshNeedRounds();
+      }
       if (!mounted) return;
+      final isRoundStale = need.isRoundStale;
+      final replacesCurrent = view.contribution?.status == 'ACTIVE';
       final keepLabel = need.status == DeclaredNeedStatus.active
-          ? 'Enviar mi valor actual '
-                '(${formatQuantity(need.quantityBase!, need.baseUnit.majorUnit)})'
+          ? isRoundStale
+                ? '${replacesCurrent ? 'Sustituir el valor vigente' : 'Publicar en nueva ronda'} '
+                      '(${formatQuantity(need.quantityBase!, need.baseUnit.majorUnit)})'
+                : 'Enviar mi valor actual '
+                      '(${formatQuantity(need.quantityBase!, need.baseUnit.majorUnit)})'
           : 'Mantener mi anulación';
       final choice = await showDialog<ConflictChoice>(
         context: context,
         builder: (dialogContext) => SimpleDialog(
-          title: const Text('Conflicto con el sindicato'),
+          title: Text(
+            isRoundStale
+                ? 'Nueva ronda en el sindicato'
+                : 'Conflicto con el sindicato',
+          ),
           children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: Text(
-                'El sindicato tiene otra declaración de esta cuenta para el '
-                'mismo producto y campaña (por ejemplo, desde otro teléfono). '
-                'Usted decide; no se elige por fecha ni por llegada.',
+                isRoundStale
+                    ? 'Se cerró una convocatoria de ${need.productName} antes de '
+                          'recibir este envío. Sus datos se conservaron en el '
+                          'teléfono; confirme si desea publicarlos en la nueva ronda.'
+                    : 'El sindicato tiene otra declaración de esta cuenta para el '
+                          'mismo producto y campaña (por ejemplo, desde otro teléfono). '
+                          'Usted decide; no se elige por fecha ni por llegada.',
               ),
             ),
             ListTile(
@@ -238,7 +311,9 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
                   Navigator.pop(dialogContext, ConflictChoice.keepMine),
             ),
             ListTile(
-              title: const Text('Retirar mi declaración'),
+              title: const Text(
+                'Retirar mi declaración (ya compré por mi cuenta)',
+              ),
               onTap: () =>
                   Navigator.pop(dialogContext, ConflictChoice.withdraw),
             ),
@@ -246,7 +321,19 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
         ),
       );
       if (choice == null || !mounted) return;
-      await _store.resolveConflict(needId: need.id, choice: choice, view: view);
+      DateTime? renewedValidUntil;
+      if (isRoundStale &&
+          choice == ConflictChoice.keepMine &&
+          (need.validUntil == null || need.isExpiredOn(DateTime.now()))) {
+        renewedValidUntil = await _pickValidity();
+        if (renewedValidUntil == null || !mounted) return;
+      }
+      await _store.resolveConflict(
+        needId: need.id,
+        choice: choice,
+        view: view,
+        validUntil: renewedValidUntil,
+      );
       if (mounted) {
         showSuccess(context, _savedMessage('Decisión guardada', 'la'));
       }
@@ -358,6 +445,7 @@ class _DeclaredNeedsScreenState extends ConsumerState<DeclaredNeedsScreen> {
                   need: need,
                   syncLabel: _syncLabel(need),
                   onEdit: () => _edit(need),
+                  onRenew: () => _renew(need),
                   onHistory: () => _history(need),
                   onWithdraw: () => _withdraw(need),
                   onResolve: () => _resolve(need),
@@ -389,6 +477,7 @@ class _NeedCard extends StatelessWidget {
     required this.need,
     required this.syncLabel,
     required this.onEdit,
+    required this.onRenew,
     required this.onHistory,
     required this.onWithdraw,
     required this.onResolve,
@@ -397,6 +486,7 @@ class _NeedCard extends StatelessWidget {
   final DeclaredNeed need;
   final String syncLabel;
   final VoidCallback onEdit;
+  final VoidCallback onRenew;
   final VoidCallback onHistory;
   final VoidCallback onWithdraw;
   final VoidCallback onResolve;
@@ -404,6 +494,7 @@ class _NeedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = need.status == DeclaredNeedStatus.active;
+    final expired = active && need.isExpiredOn(DateTime.now());
     return Material(
       color: AgroColors.surface,
       shape: RoundedRectangleBorder(
@@ -433,7 +524,18 @@ class _NeedCard extends StatelessWidget {
                   children: [
                     Text(need.productName, style: AgroText.value),
                     Text(need.campaignName, style: AgroText.detail),
-                    if (!active) Text('Anulada', style: AgroText.question),
+                    if (!active) Text('Retirada', style: AgroText.question),
+                    if (active && need.validUntil != null)
+                      Text(
+                        expired
+                            ? 'Vigencia vencida: ${formatDate(need.validUntil)}'
+                            : 'Vigente hasta: ${formatDate(need.validUntil)}',
+                        style: expired
+                            ? AgroText.detail.copyWith(
+                                color: AgroColors.caution,
+                              )
+                            : AgroText.detail,
+                      ),
                     const SizedBox(height: 8),
                     StatusBadge(
                       label: syncLabel,
@@ -453,7 +555,11 @@ class _NeedCard extends StatelessWidget {
                       if (need.needsResolution)
                         TextButton(
                           onPressed: onResolve,
-                          child: const Text('Resolver conflicto'),
+                          child: Text(
+                            need.isRoundStale
+                                ? 'Confirmar nueva ronda'
+                                : 'Resolver conflicto',
+                          ),
                         ),
                       TextButton(
                         onPressed: onEdit,
@@ -463,6 +569,12 @@ class _NeedCard extends StatelessWidget {
                           active ? 'Cambiar cantidad' : 'Declarar de nuevo',
                         ),
                       ),
+                      if (active && !need.needsResolution)
+                        TextButton(
+                          key: Key('need-renew-${need.id}'),
+                          onPressed: onRenew,
+                          child: const Text('Renovar vigencia'),
+                        ),
                       TextButton(
                         onPressed: onHistory,
                         child: const Text('Historial'),
@@ -475,7 +587,10 @@ class _NeedCard extends StatelessWidget {
                     tooltip: 'Opciones de la necesidad',
                     onSelected: (_) => onWithdraw(),
                     items: const [
-                      PopupMenuItem(value: 'withdraw', child: Text('Anular')),
+                      PopupMenuItem(
+                        value: 'withdraw',
+                        child: Text('Retirar declaración (ya compré)'),
+                      ),
                     ],
                   ),
               ],
@@ -490,18 +605,20 @@ class _NeedCard extends StatelessWidget {
 class _DeclarationDraft {
   const _DeclarationDraft(
     this.date,
+    this.validUntil,
     this.campaignName,
     this.product,
     this.quantityBase,
   );
   final DateTime date;
+  final DateTime validUntil;
   final String campaignName;
   final DeclarableProduct product;
   final int quantityBase;
 }
 
-/// Fecha de referencia → campaña (exactamente una, vinculada); producto
-/// vinculado; cantidad total en L o KG.
+/// Fecha de referencia → campaña (exactamente una, vinculada); vigencia;
+/// producto vinculado; cantidad total en L o KG.
 class _DeclarationDialog extends StatefulWidget {
   const _DeclarationDialog({required this.store, required this.products});
   final DeclaredNeedGateway store;
@@ -513,6 +630,10 @@ class _DeclarationDialog extends StatefulWidget {
 
 class _DeclarationDialogState extends State<_DeclarationDialog> {
   DateTime date = DateTime.now();
+  late DateTime validUntil = () {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day).add(const Duration(days: 30));
+  }();
   CampaignForDate? campaign;
   DeclarableProduct? product;
   final quantity = TextEditingController();
@@ -550,6 +671,20 @@ class _DeclarationDialogState extends State<_DeclarationDialog> {
     await _resolveCampaign();
   }
 
+  Future<void> _pickValidUntil() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: validUntil.isBefore(today) ? today : validUntil,
+      firstDate: today,
+      lastDate: DateTime(2100),
+      helpText: 'Hasta cuándo necesita el producto',
+    );
+    if (picked == null) return;
+    setState(() => validUntil = picked);
+  }
+
   void _submit() {
     final chosen = product;
     final resolved = campaign;
@@ -561,7 +696,7 @@ class _DeclarationDialogState extends State<_DeclarationDialog> {
     }
     Navigator.pop(
       context,
-      _DeclarationDraft(date, resolved.name!, chosen, parsed.base!),
+      _DeclarationDraft(date, validUntil, resolved.name!, chosen, parsed.base!),
     );
   }
 
@@ -585,6 +720,19 @@ class _DeclarationDialogState extends State<_DeclarationDialog> {
                 resolved == null ? 'Buscando la campaña…' : resolved.message,
               ),
               onTap: _pickDate,
+            ),
+            ListTile(
+              key: const Key('needs-valid-until-picker'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule),
+              title: Text(
+                'Hasta cuándo necesita el producto: '
+                '${formatDate(validUntil.toIso8601String())}',
+              ),
+              subtitle: const Text(
+                'Obligatorio: después de esta fecha dejará de contar.',
+              ),
+              onTap: _pickValidUntil,
             ),
             DropdownButtonFormField<DeclarableProduct>(
               initialValue: product,
