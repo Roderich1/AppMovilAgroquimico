@@ -246,21 +246,15 @@ Future<void> _back(WidgetTester tester) async {
   await _settle(tester);
 }
 
-Future<void> _authorizeWithPassword(
+Future<void> _confirmLocally(
   WidgetTester tester, {
-  String password = e12Password,
+  bool doubleTap = false,
 }) async {
   expect(find.byKey(const Key('owner-pin-input')), findsNothing);
-  expect(find.text('Configurar PIN'), findsNothing);
-  await tester.enterText(
-    find.byKey(const Key('owner-account-email')),
-    'agricultor@example.test',
-  );
-  await tester.enterText(
-    find.byKey(const Key('owner-account-password')),
-    password,
-  );
-  await tester.tap(find.byKey(const Key('owner-account-submit')));
+  expect(find.byKey(const Key('owner-account-password')), findsNothing);
+  final confirm = find.byKey(const Key('local-confirm-action'));
+  await tester.tap(confirm);
+  if (doubleTap) await tester.tap(confirm, warnIfMissed: false);
   await _settle(tester);
 }
 
@@ -286,45 +280,39 @@ Future<String> _confirmedKeyring(_MemoryVault vault) async {
 void main() {
   sqfliteFfiInit();
 
-  testWidgets('el titular sin PIN autoriza una reversión con su cuenta', (
-    tester,
-  ) async {
-    final world = _World();
-    await tester.runAsync(world.seed);
-    addTearDown(world.database.close);
-    await _mount(tester, world);
+  testWidgets(
+    'la reversión sin PIN se confirma sin conexión y cancelar no cambia nada',
+    (tester) async {
+      final world = _World();
+      await tester.runAsync(world.seed);
+      addTearDown(world.database.close);
+      await _mount(tester, world);
 
-    await _askToReverse(tester);
-    expect(find.textContaining('Factura duplicada'), findsOneWidget);
-    expect(world.repo.reversePurchaseCalls, 0);
+      await _askToReverse(tester);
+      expect(find.textContaining('Factura duplicada'), findsOneWidget);
+      expect(world.repo.reversePurchaseCalls, 0);
 
-    await _authorizeWithPassword(tester, password: 'incorrecta');
-    expect(find.byKey(const Key('owner-authorization-error')), findsOneWidget);
-    expect(await world.purchaseReversedAt(tester), isNull);
+      await tester.tap(find.text('Cancelar'));
+      await _settle(tester);
+      expect(await world.purchaseReversedAt(tester), isNull);
+      expect(world.repo.reversePurchaseCalls, 0);
 
-    world.online = false;
-    await _authorizeWithPassword(tester);
-    expect(find.textContaining('Revise la conexión'), findsOneWidget);
-    expect(await world.purchaseReversedAt(tester), isNull);
+      world.online = false;
+      await _askToReverse(tester);
+      await _confirmLocally(tester, doubleTap: true);
+      expect(world.passwordChecks, 0);
+      expect(world.repo.reversePurchaseCalls, 1);
+      expect(await world.purchaseReversedAt(tester), isNotNull);
+      final audit = (await tester.runAsync(
+        () async => world.repo.reversalAudit('PURCHASE', world.purchase),
+      ))!;
+      expect(audit['reason'], 'Factura duplicada');
+      expect(audit['actor_method'], OwnerVerificationMethod.confirmation);
+      expect(world.storage.values, isEmpty);
+    },
+  );
 
-    world.online = true;
-    world.sameOwner = false;
-    await _authorizeWithPassword(tester);
-    expect(world.repo.reversePurchaseCalls, 0);
-
-    world.sameOwner = true;
-    await _authorizeWithPassword(tester);
-    expect(world.repo.reversePurchaseCalls, 1);
-    expect(await world.purchaseReversedAt(tester), isNotNull);
-    final audit = (await tester.runAsync(
-      () async => world.repo.reversalAudit('PURCHASE', world.purchase),
-    ))!;
-    expect(audit['reason'], 'Factura duplicada');
-    expect(audit['actor_method'], OwnerVerificationMethod.password);
-    expect(world.storage.values, isEmpty);
-  });
-
-  testWidgets('un PIN configurado en Ajustes autoriza sin internet', (
+  testWidgets('el PIN configurado no se pide al confirmar sin conexión', (
     tester,
   ) async {
     final world = _World();
@@ -339,15 +327,13 @@ void main() {
 
     await _askToReverse(tester);
     expect(find.byKey(const Key('owner-account-password')), findsNothing);
-    await tester.enterText(find.byKey(const Key('owner-pin-input')), _pin);
-    await tester.tap(find.byKey(const Key('owner-pin-submit')));
-    await _settle(tester);
+    await _confirmLocally(tester);
     expect(world.repo.reversePurchaseCalls, 1);
     expect(world.passwordChecks, 1);
     final audit = (await tester.runAsync(
       () => world.repo.reversalAudit('PURCHASE', world.purchase),
     ))!;
-    expect(audit['actor_method'], OwnerVerificationMethod.pin);
+    expect(audit['actor_method'], OwnerVerificationMethod.confirmation);
   });
 
   testWidgets('sin titular vinculado la operación no pide credenciales', (
@@ -363,7 +349,7 @@ void main() {
     expect(world.repo.reversePurchaseCalls, 0);
   });
 
-  testWidgets('sin PIN se confirma una operación tardía con la cuenta', (
+  testWidgets('se confirma una operación tardía sin credenciales', (
     tester,
   ) async {
     final world = _World();
@@ -375,7 +361,7 @@ void main() {
     await tester.tap(find.byKey(Key('late-confirm-${world.lateRef}')));
     await _settle(tester);
     expect(await world.lateStatus(tester), 'PENDING');
-    await _authorizeWithPassword(tester);
+    await _confirmLocally(tester);
     expect(await world.lateStatus(tester), 'CONFIRMED');
     expect(world.repo.lateConfirmCalls, 1);
     final row = (await tester.runAsync(
@@ -385,51 +371,52 @@ void main() {
         whereArgs: [world.lateRef],
       ),
     ))!.single;
-    expect(row['resolver_method'], OwnerVerificationMethod.password);
+    expect(row['resolver_method'], OwnerVerificationMethod.confirmation);
   });
 
-  testWidgets('se protege la clave activa y se puede ver con la contraseña', (
-    tester,
-  ) async {
-    final world = _World();
-    final vault = _MemoryVault();
-    await tester.runAsync(() async {
-      await world.seed();
-      await _confirmedKeyring(vault);
-    });
-    addTearDown(world.database.close);
-    await _mount(
-      tester,
-      world,
-      home: Consumer(
-        builder: (context, ref, _) => FilledButton(
-          onPressed: () => revealActiveRecoveryKey(context, ref),
-          child: const Text('Ver la clave'),
-        ),
-      ),
-      extra: [
-        backupKeyringProvider.overrideWith(
-          (ref) => BackupKeyring(
-            vault,
-            consumeAuthorization: ref.watch(
-              backupKeyAuthorizationConsumerProvider,
-            ),
+  testWidgets(
+    'se protege la clave activa y se puede ver con confirmación local',
+    (tester) async {
+      final world = _World();
+      final vault = _MemoryVault();
+      await tester.runAsync(() async {
+        await world.seed();
+        await _confirmedKeyring(vault);
+      });
+      addTearDown(world.database.close);
+      await _mount(
+        tester,
+        world,
+        home: Consumer(
+          builder: (context, ref, _) => FilledButton(
+            onPressed: () => revealActiveRecoveryKey(context, ref),
+            child: const Text('Ver la clave'),
           ),
         ),
-      ],
-    );
+        extra: [
+          backupKeyringProvider.overrideWith(
+            (ref) => BackupKeyring(
+              vault,
+              consumeAuthorization: ref.watch(
+                backupKeyAuthorizationConsumerProvider,
+              ),
+            ),
+          ),
+        ],
+      );
 
-    await tester.tap(find.text('Ver la clave'));
-    await _settle(tester);
-    expect(find.text('Clave de recuperación'), findsNothing);
-    await tester.tap(find.text('Cancelar'));
-    await _settle(tester);
-    expect(world.passwordChecks, 0);
-    expect(find.text('Clave de recuperación'), findsNothing);
+      await tester.tap(find.text('Ver la clave'));
+      await _settle(tester);
+      expect(find.text('Clave de recuperación'), findsNothing);
+      await tester.tap(find.text('Cancelar'));
+      await _settle(tester);
+      expect(world.passwordChecks, 0);
+      expect(find.text('Clave de recuperación'), findsNothing);
 
-    await tester.tap(find.text('Ver la clave'));
-    await _settle(tester);
-    await _authorizeWithPassword(tester);
-    expect(find.text('Clave de recuperación'), findsOneWidget);
-  });
+      await tester.tap(find.text('Ver la clave'));
+      await _settle(tester);
+      await _confirmLocally(tester);
+      expect(find.text('Clave de recuperación'), findsOneWidget);
+    },
+  );
 }

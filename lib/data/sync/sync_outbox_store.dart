@@ -398,7 +398,15 @@ class SyncOutboxStore implements SyncOutboxGateway {
           'sync_outbox',
           planned == null
               ? {'status': OutboxStatus.discarded.code, 'updated_at': _now()}
-              : {..._intentionColumns(planned), 'updated_at': _now()},
+              : {
+                  'action': planned.action.code,
+                  'predecessor_operation_id':
+                      planned.causal.predecessorOperationId,
+                  'predecessor_kind': planned.causal.predecessorKind?.code,
+                  'reconciliation_reference':
+                      planned.causal.reconciliationReference,
+                  'updated_at': _now(),
+                },
           where: 'id=?',
           whereArgs: [successor.id],
         );

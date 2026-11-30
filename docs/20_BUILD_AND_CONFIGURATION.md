@@ -245,7 +245,7 @@ todavia fallaba en esta copia de trabajo.
 
 ## Versionado de la aplicación
 
-`pubspec.yaml`: `version: 1.0.0+1` → `versionName = "1.0.0"`, `versionCode = 1`.
+`pubspec.yaml`: `version: 1.1.0+2` → `versionName = "1.1.0"`, `versionCode = 2`.
 
 No hay automatización de incremento ni changelog. Para publicar habrá que subir el
 `versionCode` manualmente en cada entrega.

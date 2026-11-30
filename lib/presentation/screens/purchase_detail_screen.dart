@@ -172,8 +172,12 @@ class _PurchaseDetailScreenState extends ConsumerState<PurchaseDetailScreen> {
                     '${day(row['new_expiry_date'])}; lote '
                     '${value(row['previous_lot_number'], 'sin número')} → '
                     '${value(row['new_lot_number'], 'sin número')}. '
-                    'Motivo: ${row['reason']}. Autorizó ${row['actor_name']} '
-                    '${row['actor_method'] == OwnerVerificationMethod.password ? 'con la contraseña de su cuenta' : 'con PIN'}; '
+                    'Motivo: ${row['reason']}. '
+                    '${switch (row['actor_method']) {
+                      OwnerVerificationMethod.password => "Autorizó ${row['actor_name']} con la contraseña de su cuenta",
+                      OwnerVerificationMethod.confirmation => "Confirmación local (titular vinculado: ${row['actor_name']})",
+                      _ => "Autorizó ${row['actor_name']} con PIN",
+                    }}; '
                     '${row['lot_count']} '
                     '${row['lot_count'] == 1 ? 'lote cambiado' : 'lotes cambiados'}'
                     '${(row['unproven_lot_count'] as int? ?? 0) == 0 ? '' : ', ${row['unproven_lot_count']} sin procedencia demostrada'}.',

@@ -53,8 +53,9 @@ void main() {
     }
   }
 
-  testWidgets('con el PIN del titular en el diálogo real se vuelve a ver la '
-      'clave activa; con un PIN erróneo o al cancelar, no', (tester) async {
+  testWidgets('la clave activa requiere confirmación local aunque haya PIN', (
+    tester,
+  ) async {
     late TestOwnerPin owner;
     final vault = _MemoryVault();
     await tester.runAsync(() async {
@@ -85,23 +86,18 @@ void main() {
       return pending;
     }))!;
 
-    // PIN erróneo: el diálogo lo dice y la clave no aparece; cancelar.
     await tester.tap(find.text('Ver la clave'));
     await settle(tester);
-    expect(find.byKey(const Key('owner-pin-effects')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('owner-pin-input')), '000000');
-    await tester.tap(find.byKey(const Key('owner-pin-submit')));
-    await settle(tester);
-    expect(find.byKey(const Key('owner-authorization-error')), findsOneWidget);
+    expect(find.textContaining('Se mostrará en pantalla'), findsOneWidget);
+    expect(find.byKey(const Key('owner-pin-input')), findsNothing);
     await tester.tap(find.text('Cancelar'));
     await settle(tester);
     expect(find.byType(RecoveryKeyDisplay), findsNothing);
 
-    // PIN correcto: se muestra la clave activa.
+    // Confirmación explícita: se muestra la clave activa.
     await tester.tap(find.text('Ver la clave'));
     await settle(tester);
-    await tester.enterText(find.byKey(const Key('owner-pin-input')), '284917');
-    await tester.tap(find.byKey(const Key('owner-pin-submit')));
+    await tester.tap(find.byKey(const Key('local-confirm-action')));
     await settle(tester);
     expect(find.byType(RecoveryKeyDisplay), findsOneWidget);
     for (final group in key.displayText.split('-')) {

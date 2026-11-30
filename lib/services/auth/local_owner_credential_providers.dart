@@ -17,9 +17,15 @@ final Provider<LocalOwnerCredential> localOwnerCredentialProvider =
         onlineVerification: ref.watch(ownerOnlineVerificationProvider),
       );
       ref.listen(runtimeSessionTransitionProvider, (_, _) {
-        credential.invalidatePasswordAuthorizations();
+        credential
+          ..invalidatePasswordAuthorizations()
+          ..invalidateLocalConfirmations();
       });
-      ref.onDispose(credential.invalidatePasswordAuthorizations);
+      ref.onDispose(() {
+        credential
+          ..invalidatePasswordAuthorizations()
+          ..invalidateLocalConfirmations();
+      });
       return credential;
     });
 

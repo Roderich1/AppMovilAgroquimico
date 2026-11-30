@@ -93,6 +93,7 @@ class DeclaredNeed {
     required this.referenceDate,
     this.validUntil,
     this.roundVersion = 1,
+    this.centralRoundVersion,
     required this.currentVersion,
     required this.updatedAt,
     required this.syncOperationId,
@@ -115,6 +116,13 @@ class DeclaredNeed {
   final String referenceDate;
   final String? validUntil;
   final int roundVersion;
+
+  /// Última ronda conocida por referencias de este sindicato y producto.
+  final int? centralRoundVersion;
+
+  bool get isPreviousRound =>
+      centralRoundVersion != null && centralRoundVersion! > roundVersion;
+
   final int currentVersion;
   final String updatedAt;
 
@@ -159,6 +167,8 @@ class DeclaredNeedVersion {
     required this.referenceDate,
     required this.operationId,
     required this.createdAt,
+    this.validUntil,
+    this.roundVersion,
   });
 
   final int version;
@@ -167,6 +177,8 @@ class DeclaredNeedVersion {
   final String referenceDate;
   final String? operationId;
   final String createdAt;
+  final String? validUntil;
+  final int? roundVersion;
 }
 
 /// Cómo resuelve el propietario un conflicto (F05 §6): nunca lo decide la app.
@@ -198,6 +210,12 @@ abstract interface class DeclaredNeedGateway {
     int needId, {
     required DateTime validUntil,
     int? quantityBase,
+  });
+  Future<void> republishPreviousRound({
+    required DeclaredNeed need,
+    required int currentRound,
+    required OperationView view,
+    required DateTime validUntil,
   });
   Future<void> withdraw(int needId);
   Future<List<DeclaredNeedVersion>> history(int needId);

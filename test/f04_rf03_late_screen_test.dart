@@ -29,7 +29,7 @@ void main() {
   }
 
   testWidgets(
-    'a pending late purchase is confirmed with the PIN and applied in its closed campaign',
+    'a pending late purchase is confirmed locally and applied in its closed campaign',
     (tester) async {
       late AppDatabase database;
       late AgroRepository repo;
@@ -94,12 +94,8 @@ void main() {
 
       await tester.tap(find.byKey(Key('late-confirm-$ref')));
       await settle(tester);
-      expect(find.byKey(const Key('owner-pin-effects')), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('owner-pin-input')),
-        '284917',
-      );
-      await tester.tap(find.byKey(const Key('owner-pin-submit')));
+      expect(find.byKey(const Key('owner-pin-input')), findsNothing);
+      await tester.tap(find.byKey(const Key('local-confirm-action')));
       await settle(tester);
 
       final db = await tester.runAsync(() => database.database);
@@ -109,7 +105,7 @@ void main() {
       expect(draft['status'], 'CONFIRMED');
       final purchases = (await tester.runAsync(() => db!.query('purchases')))!;
       expect(purchases, hasLength(1));
-      expect(find.textContaining('Confirmada por el titular'), findsOneWidget);
+      expect(find.textContaining('Confirmada localmente'), findsOneWidget);
       expect(find.textContaining('no se actualiza'), findsOneWidget);
     },
   );

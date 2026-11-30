@@ -68,7 +68,9 @@ class GuardedRestore {
     String path, {
     @visibleForTesting Future<void> Function()? afterReplace,
   }) {
-    _ref.read(localOwnerCredentialProvider).invalidatePasswordAuthorizations();
+    _ref.read(localOwnerCredentialProvider)
+      ..invalidatePasswordAuthorizations()
+      ..invalidateLocalConfirmations();
     final database = _ref.read(databaseProvider);
     final backup = _ref.read(backupServiceProvider);
     final access = _ref.read(installationAccessProvider.notifier);

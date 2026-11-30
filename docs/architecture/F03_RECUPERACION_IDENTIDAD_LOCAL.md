@@ -12,7 +12,7 @@
 | Mecanismo | Qué recupera | Qué **no** concede |
 |---|---|---|
 | **Recuperar acceso** (este contrato) | La sesión segura (Auth V2) de **la misma cuenta del titular** | Ni el PIN ni la clave del respaldo |
-| **Credencial local del titular (PIN)** (§4) | La autorización local de reversiones y revisiones tardías (RF-13 y RF-03), sin red | Ni la sesión ni la clave del respaldo |
+| **Credencial local del titular (PIN)** (§4) | La credencial opcional que se configura en Ajustes | Ni la sesión ni la clave del respaldo |
 | **Clave de recuperación del respaldo** (ADR de C, F08) | El descifrado de las copias remotas | Ni la sesión ni el PIN |
 
 Recuperar uno no concede los otros. **El PIN nunca se usa como clave criptográfica del respaldo, ni la clave del respaldo como PIN.**
@@ -77,19 +77,27 @@ Recuperar uno no concede los otros. **El PIN nunca se usa como clave criptográf
 | Forma del PIN | 6 dígitos. Se rechazan las secuencias triviales: todos iguales, ascendente o descendente |
 | Enrolamiento | Opcional y disponible en Ajustes y datos › PIN del titular. Requiere un vínculo activo y la contraseña de la misma cuenta. El PIN se introduce dos veces. La activación termina al vincular al titular. |
 | Ejecución | El PBKDF2 se calcula **fuera del hilo de la interfaz** (`Isolate.run`), en el enrolamiento y en cada verificación. El tiempo en el teléfono se mide y se registra (R4 de C) |
-| Comprobación | Con PIN, la app compara el verificador local del Member y tenant activos sin conexión. Sin PIN propio, la app verifica la contraseña de la misma cuenta en línea. Un PIN bloqueado o ilegible requiere esperar o restablecerlo desde Ajustes. |
+| Comprobación | Configurar o restablecer el PIN requiere acreditar la misma cuenta en línea. Las operaciones locales tienen su propio diálogo de confirmación. |
 | Intentos | El contador vive en el mismo almacén seguro y no se reinicia al cerrar la app. Tras 5 fallos seguidos hay una espera creciente: 30 s, 2 min y 10 min. Tras 10 fallos se bloquea y sólo se restablece acreditando al titular en línea. Un acierto pone el contador a cero |
 | Recuperación del PIN | «Olvidé el PIN»: acreditar en línea al mismo titular, como en el enrolamiento, y enrolar de nuevo. **Sin red no se puede restablecer.** Restablecer el PIN **no** descifra copias ni recupera la clave del respaldo |
-| Tras una restauración | El verificador queda en el teléfono de origen. En otra instalación se puede usar la contraseña del titular con conexión o configurar un PIN nuevo. El verificador de la misma instalación requiere el mismo Member y tenant. |
-| Qué identifica | Una **autorización** del titular en esta instalación. No prueba quién sostenía físicamente el teléfono. |
+| Tras una restauración | El verificador queda en el teléfono de origen. En otra instalación se puede configurar otro PIN desde Ajustes. |
 
-### Autorización de operaciones
+### Confirmación de operaciones locales
 
-- Las anulaciones de compras, aplicaciones y transferencias, la revisión de operaciones tardías, la corrección de lotes y volver a mostrar o cambiar la clave de respaldo requieren autorización del titular. Los avisos de inventario se guardan como preferencias locales.
-- Sin PIN propio, `LocalOwnerCredential.authorizeWithPassword` usa `confirmAccount` y comprueba el Member y tenant del vínculo. Durante el envío vuelve a comprobar el estado del PIN. La contraseña queda en memoria durante la comprobación. Si esta falla, se puede reintentar y la operación queda sin ejecutar.
-- Los dos métodos emiten una `OwnerAuthorization` por operación, de un solo uso y con vigencia de 120 segundos. El repositorio o el llavero comprueba el método, el emisor, el propósito, el objeto, la persona y el vínculo al consumirla. Las autorizaciones con contraseña se invalidan al configurar el PIN, cambiar la sesión o restaurar la base.
-- SQLite v22 permite registrar `LOCAL_PIN` o `ACCOUNT_PASSWORD` en anulaciones, correcciones y revisiones tardías. La referencia de auditoría identifica el enrolamiento para el PIN o la confirmación individual para la contraseña. Las entradas anteriores se conservan. Para restaurar un respaldo v22 en otro teléfono se requiere una versión de la app compatible con v22.
-- La clave de recuperación sigue siendo independiente. Generar la primera clave usa el flujo del respaldo. Volver a mostrar la clave activa o cambiarla requiere la autorización del titular.
+| Acción | Motivo |
+|---|---|
+| Revertir compra, aplicación o transferencia | Obligatorio |
+| Corregir vencimiento o número de lote | Obligatorio |
+| Confirmar o rechazar una operación tardía | Se conserva el motivo del registro para revisión |
+| Volver a ver o cambiar la clave del respaldo | Basta la confirmación |
+
+En la pantalla se revisan las consecuencias y se pulsa «Confirmar». Funciona sin conexión, con un titular vinculado y con el PIN configurado o sin él. Los avisos de inventario siguen siendo preferencias locales. Configurar el PIN sigue disponible en Ajustes y datos.
+
+`confirmLocally` emite una `OwnerAuthorization` de un solo uso válida durante 120 segundos para una acción, un objeto y el vínculo vigente de la instalación. Los repositorios la consumen dentro de su transacción y el llavero la consume antes de usar la clave activa. Cambiar el titular, reemplazar la base o cambiar el contexto de sesión invalida la confirmación. Si la operación falla después del consumo, se vuelve a confirmar.
+
+SQLite v24 distingue `LOCAL_CONFIRMATION` de los valores históricos `LOCAL_PIN` y `ACCOUNT_PASSWORD`. La auditoría de reversiones, correcciones y tardías registra la operación, el motivo aplicable, la fecha, el vínculo y el método. La confirmación local registra una interacción en la instalación vinculada. La identidad de quien tenía físicamente el teléfono queda fuera de ese registro.
+
+La pantalla de la clave conserva su protección. Las copias cifradas siguen requiriendo la clave con la que fueron creadas.
 
 ## 4 bis. Historial del enrolamiento durante la activación (2026-10-27)
 

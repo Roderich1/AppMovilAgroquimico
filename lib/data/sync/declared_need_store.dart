@@ -212,6 +212,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
     required DeclaredNeedStatus status,
     required int? quantityBase,
     required String referenceDate,
+    String? validUntil,
+    int? roundVersion,
     required String? operationId,
     required String now,
   }) => txn.insert('declared_need_versions', {
@@ -220,6 +222,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
     'status': status.code,
     'quantity_base': quantityBase,
     'reference_date': referenceDate,
+    'valid_until': validUntil,
+    'round_version': roundVersion,
     'operation_id': operationId,
     'created_at': now,
   });
@@ -330,6 +334,37 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
     });
   }
 
+  @override
+  Future<void> republishPreviousRound({
+    required DeclaredNeed need,
+    required int currentRound,
+    required OperationView view,
+    required DateTime validUntil,
+  }) async {
+    final validUntilDay = _validatedValidUntilDay(validUntil);
+    await _write((txn) async {
+      final current = await _need(txn, need.id);
+      if (current['owner_binding_id'] != need.ownerBindingId ||
+          current['current_version'] != need.currentVersion ||
+          current['status'] != DeclaredNeedStatus.active.code) {
+        throw DeclaredNeedException(
+          'La declaración cambió. Vuelva a consultarla.',
+        );
+      }
+      await _setValue(
+        txn,
+        owner: need.ownerBindingId,
+        campaignId: current['campaign_id']! as int,
+        productId: current['product_id']! as int,
+        quantityBase: current['quantity_base']! as int,
+        referenceDay: current['reference_date']! as String,
+        validUntilDay: validUntilDay,
+        existing: current,
+        republication: (view: view, round: currentRound),
+      );
+    });
+  }
+
   Future<int> _setValue(
     Transaction txn, {
     required int owner,
@@ -339,6 +374,7 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
     required String referenceDay,
     required String? validUntilDay,
     required Map<String, Object?>? existing,
+    ({OperationView view, int round})? republication,
   }) async {
     final now = _now();
     final targetInfo = await _target(
@@ -356,15 +392,58 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
       productRef: target.productRef,
       baseUnit: target.baseUnit,
     );
-    final effectiveRound =
-        boundRound ?? (existing?['round_version'] as int? ?? 1);
+    final localRound = existing?['round_version'] as int?;
+    final previousRound =
+        localRound != null && boundRound != null && boundRound > localRound;
+    final effectiveRound = boundRound ?? localRound ?? 1;
     final sendRound = (validUntilDay != null || boundRound != null)
         ? effectiveRound
         : null;
     final prior = await SyncOutboxStore.latestEffective(txn, target);
+    final intent = ValueIntent(quantityBase);
+    final IntentionPlan plan;
+    if (republication != null) {
+      if (!previousRound || republication.round != boundRound) {
+        throw DeclaredNeedException(
+          'La ronda del sindicato cambió. Vuelva a consultarla.',
+        );
+      }
+      final view = republication.view;
+      final contribution = view.contribution;
+      if (prior?.status != OutboxStatus.acked ||
+          prior?.operationId != view.ack.operationId ||
+          !view.ack.outcome.isAccepted ||
+          contribution == null) {
+        throw DeclaredNeedException(
+          'La declaración cambió. Vuelva a consultarla.',
+        );
+      }
+      final causal = switch (contribution.status) {
+        'ARCHIVED' => CausalContext.none,
+        'ACTIVE' ||
+        'CANCELLED' when contribution.headOperationId != null => CausalContext(
+          predecessorOperationId: contribution.headOperationId,
+          predecessorKind: contribution.headKind,
+        ),
+        _ => throw DeclaredNeedException(
+          'El sindicato tiene una declaración por resolver. Revísela '
+          'desde el teléfono que la envió antes de publicar de nuevo.',
+        ),
+      };
+      plan = EnqueuePlan(actionFor(intent, causal)!);
+    } else {
+      if (previousRound &&
+          existing?['status'] == DeclaredNeedStatus.active.code) {
+        throw DeclaredNeedException(
+          'Esta declaración pertenece a una ronda anterior. Abra su tarjeta '
+          'para revisar el envío o publicarla en la ronda actual.',
+        );
+      }
+      plan = planIntention(prior, intent);
+    }
     final operationId = await SyncOutboxStore.applyPlan(
       txn,
-      planIntention(prior, ValueIntent(quantityBase)),
+      plan,
       target,
       now: now,
       validUntil: validUntilDay,
@@ -411,6 +490,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
       status: DeclaredNeedStatus.active,
       quantityBase: quantityBase,
       referenceDate: referenceDay,
+      validUntil: validUntilDay,
+      roundVersion: effectiveRound,
       operationId: operationId,
       now: now,
     );
@@ -431,13 +512,26 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
 
   Future<void> _withdraw(Transaction txn, Map<String, Object?> need) async {
     final now = _now();
-    final target = (await _target(
+    final targetInfo = await _target(
       txn,
       ownerBindingId: need['owner_binding_id']! as int,
       campaignId: need['campaign_id']! as int,
       productId: need['product_id']! as int,
       newValue: false,
-    )).target;
+    );
+    final target = targetInfo.target;
+    final boundRound = await CentralBindingStore.roundVersionFor(
+      txn,
+      tenantId: targetInfo.tenantId,
+      campaignRef: target.campaignRef,
+      productRef: target.productRef,
+      baseUnit: target.baseUnit,
+    );
+    if (boundRound != null && boundRound > (need['round_version']! as int)) {
+      throw DeclaredNeedException(
+        'Esta declaración pertenece a una ronda anterior.',
+      );
+    }
     final prior = await SyncOutboxStore.latestEffective(txn, target);
     final operationId = await SyncOutboxStore.applyPlan(
       txn,
@@ -465,6 +559,7 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
       status: DeclaredNeedStatus.cancelled,
       quantityBase: null,
       referenceDate: need['reference_date']! as String,
+      roundVersion: need['round_version']! as int,
       operationId: operationId,
       now: now,
     );
@@ -628,10 +723,11 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         status: DeclaredNeedStatus.cancelled,
         quantityBase: null,
         referenceDate: need['reference_date']! as String,
+        roundVersion: nextRound,
         operationId: operationId,
         now: now,
       );
-    } else if (isRoundStale && sendsValue) {
+    } else if (sendsValue) {
       final version = (need['current_version']! as int) + 1;
       await txn.update(
         'declared_needs',
@@ -651,6 +747,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         status: DeclaredNeedStatus.active,
         quantityBase: need['quantity_base']! as int,
         referenceDate: need['reference_date']! as String,
+        validUntil: nextValidUntil,
+        roundVersion: nextRound,
         operationId: operationId,
         now: now,
       );
@@ -685,18 +783,23 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
         p.base_unit AS product_base_unit, o.operation_id AS sync_operation_id,
         o.status AS sync_status, o.last_code AS sync_code,
         o.resolved_at AS sync_resolved_at, o.attempts AS sync_attempts,
-        o.acked_at AS sync_acked_at
+        o.acked_at AS sync_acked_at, r.round_version AS central_round_version
       FROM declared_needs n
+      JOIN owner_bindings owner ON owner.id = n.owner_binding_id
       JOIN campaigns c ON c.id = n.campaign_id
       JOIN products p ON p.id = n.product_id
       LEFT JOIN campaign_bindings cb ON cb.campaign_id = n.campaign_id
       LEFT JOIN product_bindings pb ON pb.product_id = n.product_id
+      LEFT JOIN need_round_bindings r ON r.tenant_id = owner.tenant_id
+        AND cb.tenant_id = owner.tenant_id AND pb.tenant_id = owner.tenant_id
+        AND r.campaign_ref = cb.campaign_ref AND r.product_ref = pb.product_ref
+        AND r.base_unit = pb.base_unit
       LEFT JOIN sync_outbox o ON o.id = (
         SELECT MAX(x.id) FROM sync_outbox x
         WHERE x.owner_binding_id = n.owner_binding_id
           AND x.projection_type = 'DECLARED_NEED'
           AND x.campaign_ref = cb.campaign_ref AND x.product_ref = pb.product_ref
-          AND x.status <> 'DISCARDED')
+          AND x.base_unit = pb.base_unit AND x.status <> 'DISCARDED')
       WHERE n.owner_binding_id = ?
       ORDER BY c.start_date DESC, p.name, n.id''',
       [owner.single['id']],
@@ -715,7 +818,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
             quantityBase: row['quantity_base'] as int?,
             referenceDate: row['reference_date']! as String,
             validUntil: row['valid_until'] as String?,
-            roundVersion: (row['round_version'] as int?) ?? 1,
+            roundVersion: row['round_version']! as int,
+            centralRoundVersion: row['central_round_version'] as int?,
             currentVersion: row['current_version']! as int,
             updatedAt: row['updated_at']! as String,
             syncOperationId: row['sync_operation_id'] as String?,
@@ -747,6 +851,8 @@ class DeclaredNeedStore implements DeclaredNeedGateway {
             status: DeclaredNeedStatus.fromCode(row['status']),
             quantityBase: row['quantity_base'] as int?,
             referenceDate: row['reference_date']! as String,
+            validUntil: row['valid_until'] as String?,
+            roundVersion: row['round_version'] as int?,
             operationId: row['operation_id'] as String?,
             createdAt: row['created_at']! as String,
           ),
