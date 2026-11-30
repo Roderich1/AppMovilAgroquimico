@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show compute;
 
 import '../../domain/models.dart';
-import '../../domain/operation_mode.dart';
-import '../../domain/person_roles.dart';
-import '../app_database.dart';
-import '../product_photo_storage.dart';
+import '../../domain/access/operation_mode.dart';
+import '../../domain/access/person_roles.dart';
+import '../database/app_database.dart';
+import '../catalogs/product_photo_storage.dart';
 import '../sync/identification_request_store.dart'
     show IdentificationRequestStore;
 import 'repository_exceptions.dart';

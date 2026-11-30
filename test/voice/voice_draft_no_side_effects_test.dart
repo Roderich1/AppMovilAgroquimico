@@ -1,5 +1,5 @@
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/presentation/voice/voice_draft_gateway.dart';
 import 'package:agroquimicos/voice_draft/application/application_interpreter.dart';
 import 'package:agroquimicos/voice_draft/application/voice_application_draft.dart';

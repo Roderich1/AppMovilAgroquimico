@@ -5,11 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../../app.dart' show backupServiceProvider, databaseProvider;
-import '../../data/owner_binding_store.dart';
-import '../../guarded_restore.dart';
+import '../../app/app.dart' show backupServiceProvider, databaseProvider;
+import '../../data/access/owner_binding_store.dart';
+import '../../app/guarded_restore.dart';
 // Composición F03 + F08: la app pide al titular una autorización para la clave.
-import '../../presentation/screens/owner_credential_screen.dart'
+import '../../presentation/screens/access/owner_credential_screen.dart'
     show requestLocalOwnerConfirmation;
 import '../auth/auth_api_exception.dart';
 import '../auth/first_activation_providers.dart';

@@ -15,7 +15,7 @@ library;
 import 'dart:typed_data';
 
 import '../../data/agro_repository.dart';
-import '../../data/ind_c_chacos_reads.dart';
+import '../../data/farms/ind_c_chacos_reads.dart';
 import '../../data/typed_reads.dart';
 import '../../domain/reports/report_composer.dart';
 import '../../domain/reports/report_table.dart';

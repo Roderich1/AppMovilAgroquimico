@@ -6,9 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart'
 import 'package:go_router/go_router.dart';
 
 import 'theme/agro_theme.dart';
-import 'widgets/common.dart';
-import 'widgets/register_sheet.dart';
-import 'widgets/sync_status_banner.dart';
+import 'widgets/layout/common.dart';
+import 'widgets/forms/register_sheet.dart';
+import 'screens/union/sync_status_banner.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({

@@ -12,21 +12,21 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:agroquimicos/app.dart';
+import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/data/sync/identification_request_store.dart';
 import 'package:agroquimicos/data/sync/joint_purchase_store.dart';
-import 'package:agroquimicos/domain/sync/joint_purchase_call_view.dart'
+import 'package:agroquimicos/domain/sync/joint_purchases/joint_purchase_call_view.dart'
     show JointPurchaseConsentScope, JointPurchaseHistoryPage;
 import 'package:agroquimicos/domain/sync/sync_types.dart' show ProjectionType;
-import 'package:agroquimicos/presentation/screens/central_binding_screen.dart';
-import 'package:agroquimicos/presentation/screens/consumption_publish_screen.dart';
-import 'package:agroquimicos/presentation/screens/declared_needs_screen.dart';
-import 'package:agroquimicos/presentation/screens/joint_purchase_detail_screen.dart';
-import 'package:agroquimicos/presentation/screens/joint_purchases_screen.dart';
-import 'package:agroquimicos/presentation/screens/sync_status_screen.dart';
-import 'package:agroquimicos/presentation/screens/union_screen.dart';
+import 'package:agroquimicos/presentation/screens/union/bindings/central_binding_screen.dart';
+import 'package:agroquimicos/presentation/screens/union/consumption/consumption_publish_screen.dart';
+import 'package:agroquimicos/presentation/screens/union/needs/declared_needs_screen.dart';
+import 'package:agroquimicos/presentation/screens/union/joint_purchases/joint_purchase_detail_screen.dart';
+import 'package:agroquimicos/presentation/screens/union/joint_purchases/joint_purchases_screen.dart';
+import 'package:agroquimicos/presentation/screens/union/sync_status_screen.dart';
+import 'package:agroquimicos/presentation/screens/union/union_screen.dart';
 import 'package:agroquimicos/presentation/theme/agro_theme.dart';
-import 'package:agroquimicos/presentation/widgets/label_photo_sheet.dart';
+import 'package:agroquimicos/presentation/screens/union/identification/label_photo_sheet.dart';
 import 'package:agroquimicos/services/sync/sync_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';

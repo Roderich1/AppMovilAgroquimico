@@ -3,8 +3,8 @@
 import 'dart:convert';
 
 import 'package:agroquimicos/data/sync/joint_purchase_store.dart';
-import 'package:agroquimicos/domain/installation_access.dart';
-import 'package:agroquimicos/domain/sync/joint_purchase_call_view.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart';
+import 'package:agroquimicos/domain/sync/joint_purchases/joint_purchase_call_view.dart';
 import 'package:http/http.dart' as http;
 
 import 'f05_sync_fixtures.dart';

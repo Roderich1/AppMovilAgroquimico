@@ -4,10 +4,10 @@
 // chaco del titular. Cumple de verdad las condiciones del modo individual
 // (`evaluateModeTransition`): no se fuerza la bandera sobre datos de terceros.
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/data/operation_mode_store.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/data/access/operation_mode_store.dart';
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/domain/operation_mode.dart';
+import 'package:agroquimicos/domain/access/operation_mode.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'f04_app_access.dart';

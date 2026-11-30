@@ -8,7 +8,7 @@
 /// ([VoiceCatalog.copyWith]) y lo creado queda elegido a mano.
 library;
 
-import '../../domain/operation_mode.dart';
+import '../../domain/access/operation_mode.dart';
 import '../text/normalize.dart';
 import '../text/units.dart';
 

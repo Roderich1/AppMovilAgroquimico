@@ -1,8 +1,8 @@
-import 'package:agroquimicos/app.dart';
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/domain/operation_mode.dart';
-import 'package:agroquimicos/operation_mode_controller.dart';
-import 'package:agroquimicos/presentation/widgets/adaptive_entity_picker.dart';
+import 'package:agroquimicos/app/app.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/domain/access/operation_mode.dart';
+import 'package:agroquimicos/app/operation_mode_controller.dart';
+import 'package:agroquimicos/presentation/widgets/forms/adaptive_entity_picker.dart';
 import 'package:agroquimicos/voice/port/speech_transcription_port.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';
 import 'package:flutter/material.dart';

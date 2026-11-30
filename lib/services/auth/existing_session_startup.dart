@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import '../../data/installation_client_id_store.dart';
-import '../../data/installation_identity_initializer.dart';
-import '../../domain/installation_access.dart';
+import '../../data/access/installation_client_id_store.dart';
+import '../../data/access/installation_identity_initializer.dart';
+import '../../domain/access/installation_access.dart';
 import 'secure_session_store.dart';
 
 /// Local-only classification. It never contains a credential or account ID.

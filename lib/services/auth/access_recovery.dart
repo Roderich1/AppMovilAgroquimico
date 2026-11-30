@@ -4,8 +4,8 @@
 // respaldo; no libera una cola RESTORE_PAUSED ni dispara publicaciones.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/installation_access.dart';
-import '../../installation_access.dart';
+import '../../domain/access/installation_access.dart';
+import '../../app/installation_access.dart';
 import '../sync/sync_access.dart';
 import 'auth_api_exception.dart';
 import 'auth_v2_api.dart';

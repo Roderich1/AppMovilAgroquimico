@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../../data/installation_client_id_store.dart';
+import '../../data/access/installation_client_id_store.dart';
 import 'first_activation_coordinator.dart';
 
 enum SessionReadStatus { absent, available, corrupt, unavailable, incompatible }

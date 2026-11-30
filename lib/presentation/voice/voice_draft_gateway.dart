@@ -14,17 +14,17 @@ library;
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app.dart';
+import '../../app/app.dart';
 import '../../domain/agro_gateway.dart';
-import '../../domain/operation_mode.dart';
-import '../../domain/person_roles.dart';
+import '../../domain/access/operation_mode.dart';
+import '../../domain/access/person_roles.dart';
 import '../../domain/repository_types.dart' show ApplicationLotPreview;
 import '../../voice_draft/application/voice_application_draft.dart';
 import '../../voice_draft/catalog/voice_catalog.dart';
 import '../../voice_draft/plan/voice_plan_draft.dart';
 import '../../voice_draft/purchase/voice_purchase_draft.dart';
 import '../../voice_draft/text/units.dart';
-import '../widgets/catalog_dialogs.dart';
+import '../screens/catalogs/catalog_dialogs.dart';
 
 /// Chacos releídos tras «Crear chaco» en una aplicación.
 final class ApplicationFarmCreated {

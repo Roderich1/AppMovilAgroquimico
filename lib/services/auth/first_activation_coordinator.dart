@@ -1,6 +1,6 @@
-import '../../data/installation_client_id_store.dart';
-import '../../data/installation_identity_initializer.dart';
-import '../../domain/installation_access.dart' show OwnerScope;
+import '../../data/access/installation_client_id_store.dart';
+import '../../data/access/installation_identity_initializer.dart';
+import '../../domain/access/installation_access.dart' show OwnerScope;
 import 'auth_api_exception.dart';
 import 'auth_v2_api.dart';
 import 'auth_v2_models.dart';

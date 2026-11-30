@@ -50,6 +50,7 @@ conclusiones equivocadas:
 
 | Si vienes a… | Empieza por |
 |---|---|
+| localizar pantallas, reglas, datos y pruebas en el código actual | **[Organización del código móvil](architecture/ORGANIZACION_CODIGO_MOVIL.md)** |
 | saber en qué estado está el proyecto | **[46 congelación de la baseline](46_BASELINE_FINAL_FREEZE.md)** |
 | entender el sistema | **[28_SYSTEM_MAP.md](28_SYSTEM_MAP.md)** (15–30 min) |
 | saber si se puede publicar | **[35 § BASELINE FREEZE STATUS](35_RELEASE_READINESS.md#baseline-freeze-status--dos-gates-separados)** — dos gates |

@@ -4,14 +4,14 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app.dart' show databaseProvider;
+import '../../app/app.dart' show databaseProvider;
 import '../../data/app_log.dart';
-import '../../data/estimation_copy_store.dart';
-import '../../data/owner_binding_store.dart';
+import '../../data/estimation/estimation_copy_store.dart';
+import '../../data/access/owner_binding_store.dart';
 import '../../domain/estimation/farmer_estimation.dart';
-import '../../domain/installation_access.dart';
-import '../../domain/sync/central_references.dart';
-import '../../installation_access.dart';
+import '../../domain/access/installation_access.dart';
+import '../../domain/sync/bindings/central_references.dart';
+import '../../app/installation_access.dart';
 import '../auth/auth_api_exception.dart';
 import '../auth/existing_session_providers.dart';
 import '../auth/existing_session_startup.dart';

@@ -4,8 +4,8 @@
 // valor de aquí es una credencial real.
 import 'dart:convert';
 
-import 'package:agroquimicos/data/installation_client_id_store.dart';
-import 'package:agroquimicos/domain/installation_access.dart'
+import 'package:agroquimicos/data/access/installation_client_id_store.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart'
     show installationReference;
 import 'package:agroquimicos/services/auth/first_activation_coordinator.dart';
 import 'package:agroquimicos/services/auth/local_owner_credential.dart';

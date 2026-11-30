@@ -11,8 +11,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:agroquimicos/app.dart';
-import 'package:agroquimicos/presentation/widgets/adaptive_entity_picker.dart';
+import 'package:agroquimicos/app/app.dart';
+import 'package:agroquimicos/presentation/widgets/forms/adaptive_entity_picker.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart' show FocusManager, FocusHighlightStrategy;
 import 'package:flutter/services.dart';
@@ -120,7 +120,7 @@ void main() {
     await go('/planificacion', '06_planificacion');
     await go('/catalogos', '07_catalogos');
     // Campañas sólo existe con su pantalla propia (en la rama).
-    if (File('lib/presentation/screens/campaigns_screen.dart').existsSync()) {
+    if (File('lib/presentation/screens/campaigns/campaigns_screen.dart').existsSync()) {
       await go('/campanas', '08_campanas');
     }
 

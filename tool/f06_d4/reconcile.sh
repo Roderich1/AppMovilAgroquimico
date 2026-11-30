@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # F06 (D4): reconciliación automatizada desde el host contra la API 3200.
 # Rota las contraseñas de la base (sólo en esta shell), ejecuta dos veces
-# test/f06_reconciliation_integration_test.dart (la segunda reenvía todo),
+# test/union/sync/f06_reconciliation_integration_test.dart (la segunda reenvía todo),
 # vuelca Central en sólo lectura y lo compara con el oráculo escrito a mano.
 # Exige una base sin aportaciones: cada corrida usa una base nueva.
 # Uso: F06_BE_DIR=... F06_MOB_DIR=... reconcile.sh
@@ -28,7 +28,7 @@ echo "contraseñas rotadas en $F06_DB_HOST (valores no mostrados)"
 cd "$F06_MOB_DIR"
 for run in 1 2; do
   echo "== ejecución $run $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  flutter test test/f06_reconciliation_integration_test.dart --reporter expanded \
+  flutter test test/union/sync/f06_reconciliation_integration_test.dart --reporter expanded \
     > "$AGRO_E2E_WORKDIR.execution$run.log" 2>&1 && rc=0 || rc=$?
   grep -E "E2E F06|^  (F[123] |RAW|CANONICAL|informe)|All tests|Some tests|\[E\]|Exception|Expected|Actual|Which" \
     "$AGRO_E2E_WORKDIR.execution$run.log" | head -80

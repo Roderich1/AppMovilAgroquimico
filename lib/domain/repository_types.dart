@@ -1,5 +1,5 @@
-import 'inventory_alerts.dart' show isCivilDay;
-import 'operation_mode.dart';
+import 'inventory/inventory_alerts.dart' show isCivilDay;
+import 'access/operation_mode.dart';
 import 'repository_exceptions.dart';
 
 /// Resultado de corregir vencimiento o número de lote (F04-AV): cuántos

@@ -3,7 +3,7 @@
 //
 // HERRAMIENTA DE EVALUACIÓN. No se compila dentro de la aplicación: `lib/` no
 // la importa. La usan `seed_dsux_mobile.dart` (siembra), `oracle_dsux_mobile.dart`
-// (lectura tras la sesión) y `test/f10_ux_dsux_fixture_test.dart`.
+// (lectura tras la sesión) y `test/app/f10_ux_dsux_fixture_test.dart`.
 //
 // Todo se escribe por las mismas vías que la aplicación: `AgroRepository`
 // (campaña, chacos, persona, proveedor, productos y compras con sus reglas de
@@ -18,13 +18,13 @@
 import 'dart:io';
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/data/sync/central_binding_store.dart';
-import 'package:agroquimicos/domain/campaign_calendar.dart';
+import 'package:agroquimicos/domain/campaigns/campaign_calendar.dart';
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/domain/operation_mode.dart';
-import 'package:agroquimicos/domain/sync/campaign_period_check.dart';
-import 'package:agroquimicos/domain/sync/central_references.dart';
+import 'package:agroquimicos/domain/access/operation_mode.dart';
+import 'package:agroquimicos/domain/sync/bindings/campaign_period_check.dart';
+import 'package:agroquimicos/domain/sync/bindings/central_references.dart';
 import 'package:agroquimicos/domain/sync/sync_types.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

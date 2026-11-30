@@ -6,9 +6,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/data/backup_service.dart';
-import 'package:agroquimicos/data/owner_binding_store.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/data/backup/backup_service.dart';
+import 'package:agroquimicos/data/access/owner_binding_store.dart';
 import 'package:agroquimicos/domain/sync/sync_types.dart';
 import 'package:agroquimicos/services/auth/api_endpoint_config.dart';
 import 'package:agroquimicos/services/auth/auth_http_client.dart';
@@ -267,8 +267,8 @@ void main() {
       // Sólo el esquema, la exclusión del respaldo y el propio almacén las
       // nombran.
       final allowed = {
-        p.normalize('lib/data/app_database.dart'),
-        p.normalize('lib/data/backup_service.dart'),
+        p.normalize('lib/data/database/app_database.dart'),
+        p.normalize('lib/data/backup/backup_service.dart'),
       };
       // Integración (2026-11-08): la presentación sí importa el módulo (el
       // enganche de las pantallas y la pantalla de consentimiento usan el
@@ -285,11 +285,15 @@ void main() {
         p.normalize('lib/data/sync'),
         p.normalize('lib/services'),
         p.normalize('lib/domain/sync'),
-        p.normalize('lib/presentation/screens/consumption_publish_screen.dart'),
-        p.normalize('lib/presentation/screens/declared_needs_screen.dart'),
-        p.normalize('lib/presentation/screens/union_screen.dart'),
-        p.normalize('lib/presentation/screens/sync_status_screen.dart'),
-        p.normalize('lib/presentation/widgets/sync_status_banner.dart'),
+        p.normalize(
+          'lib/presentation/screens/union/consumption/consumption_publish_screen.dart',
+        ),
+        p.normalize(
+          'lib/presentation/screens/union/needs/declared_needs_screen.dart',
+        ),
+        p.normalize('lib/presentation/screens/union/union_screen.dart'),
+        p.normalize('lib/presentation/screens/union/sync_status_screen.dart'),
+        p.normalize('lib/presentation/screens/union/sync_status_banner.dart'),
       ];
       // La guarda no puede quedar vacía si algo se mueve de sitio.
       for (final target in syncSide) {

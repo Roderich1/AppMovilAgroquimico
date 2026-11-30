@@ -5,11 +5,11 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart'
     show Database, OpenDatabaseOptions, Sqflite;
 
-import '../../domain/installation_access.dart';
-import '../../domain/restore_ownership.dart';
-import '../app_database.dart';
-import '../backup_container_reader.dart';
-import '../backup_encryption.dart' show BackupEnvelopeHeader;
+import '../../domain/access/installation_access.dart';
+import '../../domain/backups/restore_ownership.dart';
+import '../database/app_database.dart';
+import 'backup_container_reader.dart';
+import 'backup_encryption.dart' show BackupEnvelopeHeader;
 import 'backup_models.dart';
 
 class BackupValidator {

@@ -10,17 +10,17 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:agroquimicos/app.dart';
+import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/data/backup_service.dart';
-import 'package:agroquimicos/data/estimation_copy_store.dart';
-import 'package:agroquimicos/data/owner_binding_store.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/data/backup/backup_service.dart';
+import 'package:agroquimicos/data/estimation/estimation_copy_store.dart';
+import 'package:agroquimicos/data/access/owner_binding_store.dart';
 import 'package:agroquimicos/domain/estimation/farmer_estimation.dart';
-import 'package:agroquimicos/domain/installation_access.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart';
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/installation_access.dart';
-import 'package:agroquimicos/presentation/screens/estimation_screen.dart';
+import 'package:agroquimicos/app/installation_access.dart';
+import 'package:agroquimicos/presentation/screens/union/estimation/estimation_screen.dart';
 import 'package:agroquimicos/services/auth/api_endpoint_config.dart';
 import 'package:agroquimicos/services/auth/existing_session_providers.dart';
 import 'package:agroquimicos/services/auth/existing_session_startup.dart';

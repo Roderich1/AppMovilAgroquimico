@@ -6,11 +6,11 @@ import '../../domain/sync/intention_planner.dart';
 import '../../domain/sync/operation_id.dart';
 import '../../domain/sync/sync_outbox_models.dart';
 import '../../domain/sync/sync_types.dart';
-import '../../domain/campaign_calendar.dart' show CampaignPeriod;
-import '../../domain/sync/campaign_period_check.dart'
+import '../../domain/campaigns/campaign_calendar.dart' show CampaignPeriod;
+import '../../domain/sync/bindings/campaign_period_check.dart'
     show CentralPeriod, periodMismatch;
-import '../app_database.dart';
-import '../owner_binding_store.dart' show SyncQueueInspector;
+import '../database/app_database.dart';
+import '../access/owner_binding_store.dart' show SyncQueueInspector;
 import 'central_binding_store.dart' show CentralBindingStore;
 
 export '../../domain/sync/sync_outbox_models.dart';

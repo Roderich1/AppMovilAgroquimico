@@ -1,6 +1,6 @@
 // Soporte de pruebas de la estimación del consumo (F12-EST-07-MOB, #164).
 // Respuestas SINTÉTICAS con la forma exacta de INT-09 v1, perfil FARMER.
-import 'package:agroquimicos/domain/installation_access.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart';
 
 const campaignWinter = '7a0b5c1e-2d3f-4a4b-8c5d-6e7f8091a2b3';
 const campaignSummer = '8b1c6d2f-3e40-4b5c-9d6e-7f8091a2b3c4';

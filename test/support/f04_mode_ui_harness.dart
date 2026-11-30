@@ -5,15 +5,15 @@
 // consulta y se cambia sin conexión.
 import 'dart:io';
 
-import 'package:agroquimicos/app.dart';
+import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/data/operation_mode_store.dart';
-import 'package:agroquimicos/domain/installation_access.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/data/access/operation_mode_store.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart';
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/domain/operation_mode.dart';
-import 'package:agroquimicos/installation_access.dart';
-import 'package:agroquimicos/operation_mode_controller.dart';
+import 'package:agroquimicos/domain/access/operation_mode.dart';
+import 'package:agroquimicos/app/installation_access.dart';
+import 'package:agroquimicos/app/operation_mode_controller.dart';
 import 'package:agroquimicos/services/auth/existing_session_providers.dart';
 import 'package:agroquimicos/services/auth/existing_session_startup.dart';
 import 'package:agroquimicos/services/auth/first_activation_providers.dart';

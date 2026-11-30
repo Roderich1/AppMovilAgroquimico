@@ -13,7 +13,7 @@
 //  * un asiento HISTÓRICO de pago del titular, insertado como lo dejaba el
 //    menú Q-2 antes del 2026-11-12, para ver cómo se sigue leyendo.
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 

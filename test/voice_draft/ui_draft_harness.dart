@@ -4,9 +4,9 @@
 /// no reconocimiento real.
 library;
 
-import 'package:agroquimicos/app.dart';
+import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

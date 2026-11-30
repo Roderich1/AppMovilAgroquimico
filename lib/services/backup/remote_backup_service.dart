@@ -25,11 +25,11 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import '../../data/backup_encryption.dart';
-import '../../data/backup_service.dart';
-import '../../domain/installation_access.dart' show OwnerScope;
-import '../../domain/restore_ownership.dart';
-import '../../guarded_restore.dart';
+import '../../data/backup/backup_encryption.dart';
+import '../../data/backup/backup_service.dart';
+import '../../domain/access/installation_access.dart' show OwnerScope;
+import '../../domain/backups/restore_ownership.dart';
+import '../../app/guarded_restore.dart';
 import '../sync/sync_access.dart';
 import 'backup_keyring.dart';
 import 'remote_backup_api.dart';

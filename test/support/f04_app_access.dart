@@ -1,8 +1,8 @@
 // Overrides de la política de activación (#76) para pruebas de la app.
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/data/owner_binding_store.dart';
-import 'package:agroquimicos/domain/installation_access.dart';
-import 'package:agroquimicos/installation_access.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/data/access/owner_binding_store.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart';
+import 'package:agroquimicos/app/installation_access.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import 'f04_mode_fixtures.dart';

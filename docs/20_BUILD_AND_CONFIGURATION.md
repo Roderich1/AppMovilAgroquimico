@@ -193,9 +193,9 @@ no habría nada que diferenciar entre ellos.
 ## Ejecución de tests
 
 ```sh
-flutter test                                    # los 44
-flutter test test/repository_test.dart          # un archivo
-flutter test --coverage                         # genera coverage/lcov.info
+flutter test                                      # suite completa
+flutter test test/database/repository_test.dart   # un archivo
+flutter test --coverage                           # genera coverage/lcov.info
 ```
 
 Los tests usan `sqflite_common_ffi` con `sqfliteFfiInit()` y una base **en memoria**
@@ -210,7 +210,7 @@ dispositivo**. Es una decisión de diseño muy acertada.
 - Sin configuración de logging: no hay `print`, `debugPrint` ni `dart:developer` en `lib/`.
 - Sin `flutter_launcher_icons` ni `flutter_native_splash`: iconos y splash son los de la
   plantilla.
-- `debugShowCheckedModeBanner: false` en `lib/app.dart` oculta el banner de debug.
+- `debugShowCheckedModeBanner: false` en `lib/app/app.dart` oculta el banner de debug.
 - Para inspeccionar la base de datos en un dispositivo:
   `adb shell run-as com.comunidad.agro.agroquimicos ls databases/` (solo en builds
   depurables).

@@ -15,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../voice_evidence/voice_evidence_providers.dart';
 import '../../voice_evidence/voice_evidence_store.dart';
 import '../widgets/agro_ui.dart';
-import '../widgets/common.dart';
+import '../widgets/layout/common.dart';
 
 const voiceEvidenceConsentPath = '/voz/evidencia';
 

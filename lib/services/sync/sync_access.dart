@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/installation_access.dart' show OwnerScope;
+import '../../domain/access/installation_access.dart' show OwnerScope;
 
 /// Access token V2 verificado. Sólo vive en memoria: no se persiste,
 /// no se registra y no viaja dentro de la outbox.

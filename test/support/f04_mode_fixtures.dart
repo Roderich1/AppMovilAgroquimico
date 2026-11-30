@@ -2,8 +2,8 @@
 import 'dart:io';
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/domain/installation_access.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart';
 import 'package:agroquimicos/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

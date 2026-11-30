@@ -5,8 +5,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:agroquimicos/app.dart' show databaseProvider;
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/app/app.dart' show databaseProvider;
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/voice_draft/catalog/voice_catalog.dart';
 import 'package:agroquimicos/voice_draft/core/draft_field.dart';
 import 'package:agroquimicos/voice_draft/core/voice_draft_controller.dart';

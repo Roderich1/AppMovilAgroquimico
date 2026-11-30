@@ -12,8 +12,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:agroquimicos/app.dart';
-import 'package:agroquimicos/domain/operation_mode.dart';
+import 'package:agroquimicos/app/app.dart';
+import 'package:agroquimicos/domain/access/operation_mode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

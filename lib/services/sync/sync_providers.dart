@@ -2,29 +2,29 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../local_data_providers.dart'
+import '../../app/local_data_providers.dart'
     show databaseProvider, repositoryProvider;
-import '../../data/farmer_operation_gate.dart';
-import '../../data/owner_binding_store.dart';
+import '../../data/access/farmer_operation_gate.dart';
+import '../../data/access/owner_binding_store.dart';
 import '../../data/sync/central_binding_store.dart';
 import '../../data/sync/consumption_publisher.dart';
 import '../../data/sync/declared_need_store.dart';
 import '../../data/sync/identification_request_store.dart';
 import '../../data/sync/joint_purchase_store.dart';
 import '../../data/sync/sync_outbox_store.dart';
-import '../../domain/sync/central_references.dart';
+import '../../domain/sync/bindings/central_references.dart';
 import '../../domain/sync/sync_wire.dart' show OperationView;
-import '../../installation_access.dart' show installationAccessProvider;
+import '../../app/installation_access.dart' show installationAccessProvider;
 import '../auth/auth_api_exception.dart';
 import '../auth/existing_session_providers.dart'
     show runtimeSessionTransitionProvider;
 import '../auth/first_activation_providers.dart';
 import '../auth/remote_session_coordinator.dart' show RemoteSessionPhase;
 import '../auth/remote_session_providers.dart';
-import 'identification_api.dart';
-import 'identification_request_sender.dart';
-import 'joint_purchase_api.dart';
-import 'joint_purchase_sender.dart';
+import 'identification/identification_api.dart';
+import 'identification/identification_request_sender.dart';
+import 'joint_purchases/joint_purchase_api.dart';
+import 'joint_purchases/joint_purchase_sender.dart';
 import 'sync_access.dart';
 import 'sync_api.dart';
 import 'sync_read.dart';

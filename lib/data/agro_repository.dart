@@ -2,32 +2,32 @@ import 'dart:io' show Directory;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import '../domain/account_ledger.dart'
+import '../domain/accounts/account_ledger.dart'
     show AccountLedger, AccountStatement, AccountSummary;
-import '../domain/account_texts.dart' show AccountPaymentResult;
+import '../domain/accounts/account_texts.dart' show AccountPaymentResult;
 import '../domain/agro_gateway.dart';
-import '../domain/campaign_calendar.dart';
-import '../domain/inventory_alerts.dart'
+import '../domain/campaigns/campaign_calendar.dart';
+import '../domain/inventory/inventory_alerts.dart'
     show InventoryAlerts, ProductAlertSettings;
 import '../domain/models.dart';
-import '../domain/person_roles.dart' show PersonPurpose;
-import '../domain/product_photo.dart';
+import '../domain/access/person_roles.dart' show PersonPurpose;
+import '../domain/catalogs/product_photo.dart';
 import '../services/auth/local_owner_credential.dart'
     show LocalOwnerCredential, OwnerAuthorization;
-import 'app_database.dart';
-import 'farmer_operation_gate.dart';
-import 'repositories/account_repository.dart';
-import 'repositories/application_plan_repository.dart';
-import 'repositories/campaign_repository.dart';
+import 'database/app_database.dart';
+import 'access/farmer_operation_gate.dart';
+import 'repositories/accounts/account_repository.dart';
+import 'repositories/applications/application_plan_repository.dart';
+import 'repositories/campaigns/campaign_repository.dart';
 import 'repositories/catalog_repository.dart';
-import 'repositories/inventory_repository.dart';
-import 'repositories/late_operation_repository.dart';
-import 'repositories/purchase_repository.dart';
+import 'repositories/inventory/inventory_repository.dart';
+import 'repositories/operations/late_operation_repository.dart';
+import 'repositories/purchases/purchase_repository.dart';
 import 'repositories/repository_session.dart';
 import 'repositories/repository_types.dart';
-import 'repositories/reversal_repository.dart';
-import 'repositories/stock_fifo_queries.dart';
-import 'repositories/transfer_repository.dart';
+import 'repositories/operations/reversal_repository.dart';
+import 'repositories/inventory/stock_fifo_queries.dart';
+import 'repositories/transfers/transfer_repository.dart';
 
 export 'repositories/repository_exceptions.dart';
 export 'repositories/repository_types.dart';

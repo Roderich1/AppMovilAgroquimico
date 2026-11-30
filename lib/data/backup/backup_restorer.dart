@@ -4,10 +4,10 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart' show Database, Sqflite;
 
-import '../../domain/restore_ownership.dart';
-import '../app_database.dart';
+import '../../domain/backups/restore_ownership.dart';
+import '../database/app_database.dart';
 import '../app_log.dart';
-import '../restore_safety_copies.dart';
+import 'restore_safety_copies.dart';
 import 'backup_models.dart';
 import 'backup_validator.dart';
 

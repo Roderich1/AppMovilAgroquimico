@@ -1,17 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/owner_binding_store.dart';
-import '../../domain/installation_access.dart'
+import '../../data/access/owner_binding_store.dart';
+import '../../domain/access/installation_access.dart'
     show InstallationAccessState, OwnerScope, installationReference;
-import '../../domain/sync/central_references.dart';
-import '../../installation_access.dart'
+import '../../domain/sync/bindings/central_references.dart';
+import '../../app/installation_access.dart'
     show installationAccessProvider, installationRefProvider;
-import '../../local_data_providers.dart' show databaseProvider;
+import '../../app/local_data_providers.dart' show databaseProvider;
 import '../auth/existing_session_providers.dart'
     show runtimeSessionTransitionProvider;
 import '../auth/remote_session_coordinator.dart';
 import '../auth/remote_session_providers.dart';
-import 'joint_purchase_sender.dart' show JointPurchaseListProblem;
+import 'joint_purchases/joint_purchase_sender.dart'
+    show JointPurchaseListProblem;
 import 'sync_access.dart';
 import 'sync_api.dart';
 import 'sync_providers.dart';
