@@ -9,8 +9,8 @@ import 'package:go_router/go_router.dart';
 
 import '../theme/agro_theme.dart';
 import '../widgets/agro_ui.dart';
-import '../widgets/common.dart';
-import '../widgets/rdm_b_ui.dart';
+import '../widgets/layout/common.dart';
+import '../widgets/layout/rdm_b_ui.dart';
 import 'voice_evidence_consent_screen.dart' show voiceEvidenceConsentPath;
 import 'voice_evidence_hook.dart' show voiceEvidenceEnabled;
 

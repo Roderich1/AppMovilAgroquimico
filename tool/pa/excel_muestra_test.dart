@@ -7,7 +7,7 @@
 import 'dart:io';
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/domain/models.dart';
 import 'package:agroquimicos/domain/reports/report_composer.dart';
 import 'package:agroquimicos/services/reports/report_export_service.dart';

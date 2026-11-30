@@ -1,13 +1,13 @@
 import 'package:sqflite/sqflite.dart'
     show Database, DatabaseException, DatabaseExecutor, Transaction;
 
-import '../../domain/installation_access.dart' show OwnerScope;
-import '../../domain/operation_mode.dart';
+import '../../domain/access/installation_access.dart' show OwnerScope;
+import '../../domain/access/operation_mode.dart';
 import '../../services/auth/local_owner_credential.dart';
-import '../app_database.dart';
+import '../database/app_database.dart';
 import '../app_log.dart';
-import '../farmer_operation_gate.dart';
-import '../operation_mode_store.dart';
+import '../access/farmer_operation_gate.dart';
+import '../access/operation_mode_store.dart';
 import 'repository_exceptions.dart';
 import 'repository_types.dart';
 

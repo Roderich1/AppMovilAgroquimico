@@ -13,9 +13,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:agroquimicos/app.dart';
-import 'package:agroquimicos/presentation/widgets/adaptive_entity_picker.dart';
-import 'package:agroquimicos/presentation/widgets/common.dart'
+import 'package:agroquimicos/app/app.dart';
+import 'package:agroquimicos/presentation/widgets/forms/adaptive_entity_picker.dart';
+import 'package:agroquimicos/presentation/widgets/layout/common.dart'
     show confirmDestructiveAction;
 import 'package:agroquimicos/services/reports/report_storage.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';

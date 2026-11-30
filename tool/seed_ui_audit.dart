@@ -25,7 +25,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

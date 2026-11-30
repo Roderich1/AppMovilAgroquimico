@@ -20,8 +20,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/domain/sync/central_references.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/domain/sync/bindings/central_references.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

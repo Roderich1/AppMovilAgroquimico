@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
-import '../../data/installation_client_id_store.dart';
-import '../../data/installation_identity_initializer.dart';
-import '../../installation_access.dart';
+import '../../data/access/installation_client_id_store.dart';
+import '../../data/access/installation_identity_initializer.dart';
+import '../../app/installation_access.dart';
 import 'api_endpoint_config.dart';
 import 'auth_api_exception.dart';
 import 'auth_http_client.dart';

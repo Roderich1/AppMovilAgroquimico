@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../local_data_providers.dart' show repositoryProvider;
-import '../../data/owner_binding_store.dart';
-import '../../installation_access.dart';
+import '../../app/local_data_providers.dart' show repositoryProvider;
+import '../../data/access/owner_binding_store.dart';
+import '../../app/installation_access.dart';
 import 'local_owner_credential.dart';
 import 'existing_session_providers.dart';
 import 'remote_session_providers.dart';

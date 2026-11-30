@@ -5,7 +5,7 @@
 /// monetarias del dominio; nunca se toma del dictado.
 library;
 
-import '../../domain/campaign_calendar.dart'
+import '../../domain/campaigns/campaign_calendar.dart'
     show effectiveInstantForDay, localDay;
 import '../../domain/models.dart';
 import '../../domain/money.dart';

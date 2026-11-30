@@ -23,7 +23,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

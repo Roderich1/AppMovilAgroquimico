@@ -8,9 +8,9 @@
 /// no puedan discrepar.
 library;
 
-import '../account_ledger.dart';
-import '../account_texts.dart';
-import '../campaign_calendar.dart' show displayDay;
+import '../accounts/account_ledger.dart';
+import '../accounts/account_texts.dart';
+import '../campaigns/campaign_calendar.dart' show displayDay;
 import '../labels.dart';
 import '../read_models.dart';
 import 'report_table.dart';

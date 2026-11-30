@@ -12,7 +12,7 @@ Herramienta de evaluación para RNF-07 (protocolo F10 v1.4, §3.3.1; paquete `do
 | `dsux_fixture.dart` | Composición DS-UX-1, semilla 20261018, validaciones, siembra (`seedDsux`) y oráculo (`dsuxOracle`, `expectedBalanceBase`) |
 | `seed_dsux_mobile.dart` | Siembra sobre la base extraída de `.f10ux`; imprime `DSUX_RESULT {…}` |
 | `oracle_dsux_mobile.dart` | Sólo lectura sobre una copia de la base; imprime `DSUX_ORACLE {…}` |
-| `../../test/f10_ux_dsux_fixture_test.dart` | Prueba de la composición, los vínculos, las dos modalidades, T1–T2 nominales, T4, T6, el oráculo y las negativas |
+| `../../test/app/f10_ux_dsux_fixture_test.dart` | Prueba de la composición, los vínculos, las dos modalidades, T1–T2 nominales, T4, T6, el oráculo y las negativas |
 
 ## Composición (DS-UX-1)
 

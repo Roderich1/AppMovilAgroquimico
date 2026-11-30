@@ -1,6 +1,6 @@
 // «Ajustes › Acerca de Agrocuentas › Avisos de terceros» (F09): entrada secundaria, sin tarjeta, que abre la página
 // de licencias con los componentes de la voz local; Atrás vuelve a «Más».
-import 'package:agroquimicos/app.dart';
+import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/licenses/third_party_licenses.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';

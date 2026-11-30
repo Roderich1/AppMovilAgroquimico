@@ -17,7 +17,7 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../../domain/installation_access.dart' show OwnerScope;
+import '../../domain/access/installation_access.dart' show OwnerScope;
 
 /// Para qué se autoriza (F03 §4).
 enum AuthorizationPurpose {

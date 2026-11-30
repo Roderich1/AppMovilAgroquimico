@@ -1,4 +1,4 @@
-import '../app_database.dart';
+import '../database/app_database.dart';
 
 export '../../domain/repository_types.dart';
 

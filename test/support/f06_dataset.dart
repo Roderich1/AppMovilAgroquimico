@@ -12,15 +12,15 @@
 import 'dart:io';
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/data/owner_binding_store.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/data/access/owner_binding_store.dart';
 import 'package:agroquimicos/data/sync/central_binding_store.dart';
 import 'package:agroquimicos/data/sync/consumption_publisher.dart';
 import 'package:agroquimicos/data/sync/declared_need_store.dart';
 import 'package:agroquimicos/data/sync/sync_outbox_store.dart';
-import 'package:agroquimicos/domain/installation_access.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart';
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/domain/sync/central_references.dart';
+import 'package:agroquimicos/domain/sync/bindings/central_references.dart';
 import 'package:agroquimicos/domain/sync/sync_types.dart';
 import 'package:path/path.dart' as p;
 

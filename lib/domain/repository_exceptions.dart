@@ -1,4 +1,4 @@
-import 'campaign_calendar.dart';
+import 'campaigns/campaign_calendar.dart';
 
 class BusinessRuleException implements Exception {
   BusinessRuleException(this.message);

@@ -16,7 +16,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../../data/backup_encryption.dart';
+import '../../data/backup/backup_encryption.dart';
 
 /// Almacén de un único valor secreto (el llavero serializado).
 abstract interface class BackupKeyVault {

@@ -21,7 +21,7 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 
-import '../data/app_database.dart';
+import '../data/database/app_database.dart';
 import 'voice_evidence.dart';
 
 /// Finalidad única del consentimiento.

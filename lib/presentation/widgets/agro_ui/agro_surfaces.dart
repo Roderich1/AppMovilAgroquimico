@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/agro_theme.dart';
-import '../common.dart' show measureText;
+import '../layout/common.dart' show measureText;
 
 /// Grupo blanco de filas separadas por una línea fina.
 class AgroGroup extends StatelessWidget {

@@ -6,15 +6,15 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' show DatabaseExecutor, Transaction;
 
-import '../../domain/sync/identification_models.dart';
-import '../../domain/sync/identification_view.dart';
+import '../../domain/sync/identification/identification_models.dart';
+import '../../domain/sync/identification/identification_view.dart';
 import '../../domain/sync/operation_id.dart'
     show newOperationId, uuidV4Lowercase;
-import '../app_database.dart';
-import '../farmer_operation_gate.dart';
-import '../product_photo_storage.dart' show processLabelPhoto;
+import '../database/app_database.dart';
+import '../access/farmer_operation_gate.dart';
+import '../catalogs/product_photo_storage.dart' show processLabelPhoto;
 
-export '../../domain/sync/identification_models.dart';
+export '../../domain/sync/identification/identification_models.dart';
 
 /// Estados de envío de los datos de una solicitud (E1 §5).
 class IdentificationRequestStore implements IdentificationGateway {

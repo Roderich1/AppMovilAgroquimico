@@ -1,8 +1,8 @@
 import 'dart:math';
 
-import '../../data/database_replacement.dart'
+import '../../data/database/database_replacement.dart'
     show DatabaseReplacementInProgressException;
-import '../../data/owner_binding_store.dart';
+import '../../data/access/owner_binding_store.dart';
 import '../../data/sync/sync_outbox_store.dart';
 import '../../domain/sync/sync_types.dart';
 import '../../domain/sync/sync_wire.dart';

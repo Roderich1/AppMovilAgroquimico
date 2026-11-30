@@ -4,15 +4,15 @@ import 'dart:math';
 import 'package:sqflite/sqflite.dart'
     show ConflictAlgorithm, DatabaseExecutor, Transaction;
 
-import '../../domain/installation_access.dart' show OwnerScope;
+import '../../domain/access/installation_access.dart' show OwnerScope;
 import '../../domain/numeric_input.dart' show maxBaseQuantity;
-import '../../domain/sync/joint_purchase_call_view.dart';
-import '../../domain/sync/joint_purchase_models.dart';
+import '../../domain/sync/joint_purchases/joint_purchase_call_view.dart';
+import '../../domain/sync/joint_purchases/joint_purchase_models.dart';
 import '../../domain/sync/operation_id.dart' show newOperationId;
-import '../app_database.dart';
-import '../farmer_operation_gate.dart';
+import '../database/app_database.dart';
+import '../access/farmer_operation_gate.dart';
 
-export '../../domain/sync/joint_purchase_models.dart';
+export '../../domain/sync/joint_purchases/joint_purchase_models.dart';
 
 /// Estados de envío de una operación de participación (E2 §5).
 ///

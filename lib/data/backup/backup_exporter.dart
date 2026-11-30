@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
-import '../app_database.dart';
+import '../database/app_database.dart';
 import 'backup_models.dart';
 import 'backup_validator.dart';
 

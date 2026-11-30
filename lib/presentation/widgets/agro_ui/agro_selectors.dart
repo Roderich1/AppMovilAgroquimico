@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/agro_theme.dart';
-import '../common.dart' show measureText;
+import '../layout/common.dart' show measureText;
 
 /// Una opción de [SegmentToggle].
 class ToggleOption<T> {

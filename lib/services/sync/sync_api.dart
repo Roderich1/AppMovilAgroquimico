@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../../domain/sync/central_references.dart';
+import '../../domain/sync/bindings/central_references.dart';
 import '../../domain/sync/sync_types.dart';
 import '../../domain/sync/sync_wire.dart';
 import '../auth/auth_api_exception.dart';

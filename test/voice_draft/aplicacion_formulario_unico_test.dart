@@ -1,9 +1,9 @@
-import 'package:agroquimicos/app.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/app/app.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/presentation/widgets/adaptive_entity_picker.dart';
+import 'package:agroquimicos/presentation/widgets/forms/adaptive_entity_picker.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';
-import 'package:agroquimicos/presentation/screens/application_form_screen.dart'
+import 'package:agroquimicos/presentation/screens/applications/application_form_screen.dart'
     show applicationPersonLabel;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

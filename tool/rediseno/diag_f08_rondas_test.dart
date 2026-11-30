@@ -3,7 +3,7 @@
 // DIAG_CAP sube el tope de vueltas sólo para distinguir lentitud de bloqueo). Ver
 // docs/rediseno/F08_PREV_01_INTERMITENTE.md.
 // DIAGNÓSTICO (no es una prueba del producto): copia de
-// test/f08_prev_01_previo_ui_test.dart que mide cuántas vueltas y cuánto
+// test/backups/f08_prev_01_previo_ui_test.dart que mide cuántas vueltas y cuánto
 // tiempo real tarda el registro en terminar cada acción. Mismas aserciones;
 // el tope de settleRegistry es 100 vueltas como en la prueba (DIAG_CAP lo cambia) para distinguir lentitud
 // de bloqueo. F08-PREV-01 (MOB #172): diálogos de «Copias previas a restauraciones» en
@@ -15,14 +15,14 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:agroquimicos/app.dart' show backupServiceProvider;
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/data/backup_service.dart';
-import 'package:agroquimicos/data/restore_safety_copies.dart';
-import 'package:agroquimicos/domain/installation_access.dart';
-import 'package:agroquimicos/domain/restore_ownership.dart';
-import 'package:agroquimicos/guarded_restore.dart';
-import 'package:agroquimicos/presentation/screens/remote_backup_screen.dart';
+import 'package:agroquimicos/app/app.dart' show backupServiceProvider;
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/data/backup/backup_service.dart';
+import 'package:agroquimicos/data/backup/restore_safety_copies.dart';
+import 'package:agroquimicos/domain/access/installation_access.dart';
+import 'package:agroquimicos/domain/backups/restore_ownership.dart';
+import 'package:agroquimicos/app/guarded_restore.dart';
+import 'package:agroquimicos/presentation/screens/backups/remote_backup_screen.dart';
 import 'package:agroquimicos/services/backup/backup_keyring.dart';
 import 'package:agroquimicos/services/backup/remote_backup_api.dart';
 import 'package:agroquimicos/services/backup/remote_backup_providers.dart';

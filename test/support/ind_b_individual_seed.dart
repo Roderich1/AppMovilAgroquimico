@@ -13,9 +13,9 @@
 //   El Sembrador: compra 4 (hace 2 días) 25 kg de fertilizante, sin pagos.
 //   Aplicación (hace 5 días) en Chaco Norte: 6 L de herbicida.
 //   Plan pendiente en Chaco Norte: 6 L de fungicida (1 ha × 6 L/ha).
-import 'package:agroquimicos/data/operation_mode_store.dart';
+import 'package:agroquimicos/data/access/operation_mode_store.dart';
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/domain/operation_mode.dart';
+import 'package:agroquimicos/domain/access/operation_mode.dart';
 
 import 'f04_mode_fixtures.dart';
 

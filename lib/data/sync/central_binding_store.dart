@@ -2,19 +2,19 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart' show DatabaseExecutor, Transaction;
 
-import '../../domain/campaign_calendar.dart';
-import '../../domain/installation_access.dart' show OwnerScope;
-import '../../domain/sync/campaign_period_check.dart';
-import '../../domain/sync/central_binding_models.dart';
-import '../../domain/sync/central_references.dart';
+import '../../domain/campaigns/campaign_calendar.dart';
+import '../../domain/access/installation_access.dart' show OwnerScope;
+import '../../domain/sync/bindings/campaign_period_check.dart';
+import '../../domain/sync/bindings/central_binding_models.dart';
+import '../../domain/sync/bindings/central_references.dart';
 import '../../domain/sync/sync_types.dart';
-import '../app_database.dart';
-import '../farmer_operation_gate.dart';
-import '../repositories/campaign_period_queries.dart';
+import '../database/app_database.dart';
+import '../access/farmer_operation_gate.dart';
+import '../repositories/campaigns/campaign_period_queries.dart';
 import '../repositories/repository_exceptions.dart'
     show CampaignCalendarException;
 
-export '../../domain/sync/central_binding_models.dart';
+export '../../domain/sync/bindings/central_binding_models.dart';
 
 /// Vínculos explícitos entre campañas/productos locales y referencias
 /// centrales (F05-SYNC-08).

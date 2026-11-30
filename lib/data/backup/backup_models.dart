@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
-import '../../domain/restore_ownership.dart';
+import '../../domain/backups/restore_ownership.dart';
 
 const int backupFormatVersionConst = 1;
 const String backupAppVersionConst = '1.1.0';

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../presentation/widgets/common.dart';
+import '../../presentation/widgets/layout/common.dart';
 import '../port/speech_transcription_port.dart';
 import '../session/voice_session_controller.dart';
 import '../session/voice_session_state.dart';

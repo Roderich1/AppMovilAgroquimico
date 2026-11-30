@@ -1,7 +1,7 @@
-import 'account_ledger.dart';
-import 'campaign_calendar.dart';
+import 'accounts/account_ledger.dart';
+import 'campaigns/campaign_calendar.dart';
 import 'models.dart';
-import 'person_roles.dart';
+import 'access/person_roles.dart';
 import 'read_models.dart';
 import 'repository_types.dart';
 

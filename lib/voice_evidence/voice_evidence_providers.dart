@@ -11,7 +11,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app.dart' show databaseProvider;
+import '../app/app.dart' show databaseProvider;
 import 'voice_evidence.dart';
 import 'voice_evidence_store.dart';
 

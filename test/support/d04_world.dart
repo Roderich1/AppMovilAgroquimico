@@ -7,7 +7,7 @@
 // demostrar que fallan allí.
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/app_database.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/domain/models.dart';
 import 'package:agroquimicos/domain/money.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

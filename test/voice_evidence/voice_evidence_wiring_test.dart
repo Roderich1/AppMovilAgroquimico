@@ -1,6 +1,6 @@
-import 'package:agroquimicos/app.dart';
-import 'package:agroquimicos/data/app_database.dart';
-import 'package:agroquimicos/presentation/screens/purchase_form_screen.dart';
+import 'package:agroquimicos/app/app.dart';
+import 'package:agroquimicos/data/database/app_database.dart';
+import 'package:agroquimicos/presentation/screens/purchases/purchase_form_screen.dart';
 import 'package:agroquimicos/presentation/voice/voice_evidence_hook.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';
 import 'package:agroquimicos/voice_evidence/voice_evidence_providers.dart';

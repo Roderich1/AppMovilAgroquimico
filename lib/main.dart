@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'app.dart';
+import 'app/app.dart';
 import 'data/app_log.dart';
-import 'data/installation_client_id_store.dart';
-import 'domain/installation_access.dart';
-import 'installation_access.dart';
+import 'data/access/installation_client_id_store.dart';
+import 'domain/access/installation_access.dart';
+import 'app/installation_access.dart';
 import 'presentation/voice/voice_evidence_hook.dart';
 import 'presentation/voice/voice_quantity_facts.dart';
-import 'presentation/widgets/sync_lifecycle.dart';
-import 'presentation/widgets/union_updates.dart';
+import 'app/sync_lifecycle.dart';
+import 'presentation/screens/union/union_updates.dart';
 import 'services/auth/existing_session_providers.dart';
 import 'services/auth/existing_session_startup.dart';
 import 'services/auth/first_activation_providers.dart';

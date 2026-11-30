@@ -2,18 +2,18 @@ import 'dart:math';
 
 import 'package:sqflite/sqflite.dart' show DatabaseExecutor;
 
-import '../../domain/campaign_calendar.dart';
-import '../../domain/sync/consumption_projection.dart';
-import '../../domain/sync/consumption_publisher_models.dart';
+import '../../domain/campaigns/campaign_calendar.dart';
+import '../../domain/sync/consumption/consumption_projection.dart';
+import '../../domain/sync/consumption/consumption_publisher_models.dart';
 import '../../domain/sync/intention_planner.dart';
 import '../../domain/sync/sync_types.dart';
 import '../../domain/sync/sync_wire.dart';
-import '../app_database.dart';
-import '../farmer_operation_gate.dart';
+import '../database/app_database.dart';
+import '../access/farmer_operation_gate.dart';
 import 'central_binding_store.dart';
 import 'sync_outbox_store.dart';
 
-export '../../domain/sync/consumption_publisher_models.dart';
+export '../../domain/sync/consumption/consumption_publisher_models.dart';
 
 /// Publicación explícita de `CONSUMPTION_TOTAL` (MOB #33). Calcula los
 /// totales con [buildConsumptionProjection], los compara con la última

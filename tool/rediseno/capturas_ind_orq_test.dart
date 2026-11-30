@@ -11,11 +11,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:agroquimicos/app.dart';
-import 'package:agroquimicos/data/operation_mode_store.dart';
+import 'package:agroquimicos/app/app.dart';
+import 'package:agroquimicos/data/access/operation_mode_store.dart';
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/domain/operation_mode.dart';
-import 'package:agroquimicos/presentation/widgets/ind_connection_sheet.dart';
+import 'package:agroquimicos/domain/access/operation_mode.dart';
+import 'package:agroquimicos/presentation/screens/union/ind_connection_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

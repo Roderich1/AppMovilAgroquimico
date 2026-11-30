@@ -18,10 +18,10 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:agroquimicos/app.dart';
-import 'package:agroquimicos/data/operation_mode_store.dart';
-import 'package:agroquimicos/domain/operation_mode.dart';
-import 'package:agroquimicos/presentation/screens/ind_b_suppliers_screen.dart';
+import 'package:agroquimicos/app/app.dart';
+import 'package:agroquimicos/data/access/operation_mode_store.dart';
+import 'package:agroquimicos/domain/access/operation_mode.dart';
+import 'package:agroquimicos/presentation/screens/suppliers/ind_b_suppliers_screen.dart';
 import 'package:agroquimicos/presentation/theme/agro_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';

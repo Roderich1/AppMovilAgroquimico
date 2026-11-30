@@ -2,18 +2,18 @@ import 'dart:math';
 
 import 'package:sqflite/sqflite.dart' show DatabaseExecutor, Transaction;
 
-import '../../domain/campaign_calendar.dart' show CampaignPeriod;
+import '../../domain/campaigns/campaign_calendar.dart' show CampaignPeriod;
 import '../../domain/numeric_input.dart' show maxBaseQuantity;
-import '../../domain/sync/declared_need_models.dart';
+import '../../domain/sync/needs/declared_need_models.dart';
 import '../../domain/sync/intention_planner.dart';
 import '../../domain/sync/sync_types.dart';
 import '../../domain/sync/sync_wire.dart';
-import '../app_database.dart';
-import '../farmer_operation_gate.dart';
+import '../database/app_database.dart';
+import '../access/farmer_operation_gate.dart';
 import 'central_binding_store.dart';
 import 'sync_outbox_store.dart';
 
-export '../../domain/sync/declared_need_models.dart';
+export '../../domain/sync/needs/declared_need_models.dart';
 
 /// escribe la necesidad, su versión y la intención de la outbox en **una**
 /// transacción. No toca inventario.

@@ -17,7 +17,7 @@
 //   * superficie       = metros cuadrados     (hectáreas × 10000)
 
 import 'package:agroquimicos/data/agro_repository.dart';
-import 'package:agroquimicos/data/owner_binding_store.dart';
+import 'package:agroquimicos/data/access/owner_binding_store.dart';
 import 'package:agroquimicos/domain/models.dart';
 
 import 'f04_mode_fixtures.dart';
