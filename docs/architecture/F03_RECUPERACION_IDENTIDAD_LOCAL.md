@@ -294,13 +294,13 @@ AUTORIZADA     --el llamador llama al repositorio, que revalida y consume en la 
 | `lib/services/auth/first_activation_providers.dart` | El campo privado y su emisión con las condiciones H7. Expone `takeActivationEvidence()` (síncrona), `attachOwnerBinding(...)`, `discardActivationEvidence()` y `hasActivationEvidence`. Oyentes de sesión, de acceso y del ciclo de vida (H3) |
 | `lib/services/auth/local_owner_credential.dart` | El origen privado del comprobante y `notAfter`, que comprueba `_requireProof`. La comprobación 7 dentro de `_enroll`. `OwnerOnlineVerification.fromActivation` con sus dependencias opcionales (H8). `verify` no cambia |
 | `lib/services/auth/local_owner_credential_providers.dart` | Conecta esas dependencias: la sesión guardada, `installationRef`, `activated_installation`, el vínculo activo y el acceso |
-| `lib/data/owner_binding_store.dart` | `bindExistingPerson` y `bindNewPerson` devuelven la fila insertada leída **dentro** de la transacción (H5) |
-| `lib/guarded_restore.dart` | `discardActivationEvidence()` antes de sustituir la base (H4) |
-| `lib/presentation/screens/owner_setup_screen.dart` | Conserva el vínculo, lo ata, decide la oferta y borra la acreditación al salir sin vincular. No usa `ref` en `dispose` (H9) |
-| `lib/presentation/screens/owner_credential_screen.dart` | El modo de activación y sus textos, y `PopScope` con el resultado. `requestOwnerAuthorization` espera el `push`, revalida y vuelve a la revisión (parámetros `revalidate` y `announceReturn`) |
-| `lib/presentation/widgets/owner_reversal_flow.dart` | La vuelta a la revisión con el motivo ya escrito |
+| `lib/data/access/owner_binding_store.dart` | `bindExistingPerson` y `bindNewPerson` devuelven la fila insertada leída **dentro** de la transacción (H5) |
+| `lib/app/guarded_restore.dart` | `discardActivationEvidence()` antes de sustituir la base (H4) |
+| `lib/presentation/screens/access/owner_setup_screen.dart` | Conserva el vínculo, lo ata, decide la oferta y borra la acreditación al salir sin vincular. No usa `ref` en `dispose` (H9) |
+| `lib/presentation/screens/access/owner_credential_screen.dart` | El modo de activación y sus textos, y `PopScope` con el resultado. `requestOwnerAuthorization` espera el `push`, revalida y vuelve a la revisión (parámetros `revalidate` y `announceReturn`) |
+| `lib/presentation/screens/access/owner_reversal_flow.dart` | La vuelta a la revisión con el motivo ya escrito |
 | `purchases_screen.dart`, `applications_screen.dart`, `transfers_screen.dart`, `late_operations_screen.dart`, `services/backup/remote_backup_providers.dart` | Pasan `revalidate` |
-| `lib/app.dart` | La ruta `/titular/pin/activacion`, fuera del shell |
+| `lib/app/app.dart` | La ruta `/titular/pin/activacion`, fuera del shell |
 | Sin cambios | `secure_session_store.dart`, `remote_session_coordinator.dart`, la lógica de consumo de `agro_repository.dart` y el llavero del respaldo |
 
 ### 4 bis.9 Pruebas, por caso
@@ -334,7 +334,7 @@ AUTORIZADA     --el llamador llama al repositorio, que revalida y consume en la 
   - quitar la comparación de `bindingId` y `personId` en `_requireProof` (comprobación 5 en la credencial);
   - quitar la comprobación 7 (U12).
 
-**Pantalla** (`test/e12_pin_offer_screen_test.dart`, `test/e12_pending_operation_return_test.dart`):
+**Pantalla** (`test/operations/e12_pin_offer_screen_test.dart`, `test/operations/e12_pending_operation_return_test.dart`):
 - La oferta muestra los textos del §4 bis.2 sin `pin-email` ni `pin-password`. La pantalla de anulada. «Ahora no» y su mensaje.
 - **W1.** Reversión sin PIN → «Configurar PIN» → enrolar → volver: reaparece la revisión con el motivo. El repositorio **no** se llama hasta teclear el PIN y pulsar «Autorizar», y la compra sigue sin revertir antes de autorizar.
 - **W2.** Volver sin enrolar: CANCELADA, la base intacta y el texto del §4 bis.6.

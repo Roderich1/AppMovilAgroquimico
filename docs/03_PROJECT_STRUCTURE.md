@@ -1,5 +1,7 @@
 # 03 — Estructura del proyecto
 
+> Inventario histórico. Para las rutas actuales, consulta [Organización del código móvil](architecture/ORGANIZACION_CODIGO_MOVIL.md).
+
 ## Raíz del repositorio
 
 ```

@@ -16,17 +16,17 @@
 
 | # | Hecho | Dónde |
 |---|---|---|
-| H-01 | `account_transactions`: positivo = cargo, negativo = pago, adelanto o crédito; `campaign_id` admite NULL. `payment_allocations(payment_transaction_id, charge_transaction_id, amount_bob_minor > 0)` es `UNIQUE` por par. Ninguna de las dos tablas tiene triggers de inmutabilidad | `lib/data/app_database.dart:466-476` |
-| H-02 | La migración a v3 crea `payment_allocations` sin rellenar imputaciones para los pagos que ya existían | `lib/data/app_database.dart:549-564` |
+| H-01 | `account_transactions`: positivo = cargo, negativo = pago, adelanto o crédito; `campaign_id` admite NULL. `payment_allocations(payment_transaction_id, charge_transaction_id, amount_bob_minor > 0)` es `UNIQUE` por par. Ninguna de las dos tablas tiene triggers de inmutabilidad | `lib/data/database/app_database.dart:466-476` |
+| H-02 | La migración a v3 crea `payment_allocations` sin rellenar imputaciones para los pagos que ya existían | `lib/data/database/app_database.dart:549-564` |
 | H-03 | Cargo por compra (`PURCHASE_ALLOCATION_CHARGE`) sólo con política `BY_PURCHASE_ALLOCATION`, con la campaña y la fecha de la compra | `lib/data/agro_repository.dart:1139-1149` |
 | H-04 | Cargo por consumo (`USAGE_CHARGE`) por el costo FIFO total sólo con la política **actual** `BY_ACTUAL_USAGE`, con la campaña y la fecha de la aplicación | `lib/data/agro_repository.dart:1392-1401` |
-| H-05 | Compras y aplicaciones exigen campaña (`NOT NULL`): todo cargo tiene campaña de origen | `lib/data/app_database.dart:419,452` |
+| H-05 | Compras y aplicaciones exigen campaña (`NOT NULL`): todo cargo tiene campaña de origen | `lib/data/database/app_database.dart:419,452` |
 | H-06 | `addAccountPayment` inserta el pago con el `campaign_id` recibido (puede ser NULL). Imputa a los cargos con importe > 0 de la persona, ordenados por `transaction_date` (instante) y `id`, con pendiente = importe − Σ imputaciones. **No resta las reversiones** (D-15). El sobrante queda sin imputar. Pago y adelanto son idénticos | `lib/data/agro_repository.dart:1920-1967` |
 | H-07 | En modo propio sólo se registran pagos del titular | `lib/data/agro_repository.dart:1931-1933` |
 | H-08 | La reversión de una aplicación inserta, por cada `USAGE_CHARGE`, un `CREDIT_ADJUSTMENT` negado, con la campaña del cargo, la fecha de hoy y `reversal_of_id`. No toca las imputaciones | `lib/data/agro_repository.dart:2061-2083` |
 | H-09 | La reversión de una compra hace lo mismo con los `PURCHASE_ALLOCATION_CHARGE` y anula los `provider_payments` (RN-45), que no son asientos de cuenta | `lib/data/agro_repository.dart:2163-2168, 2236-2265` |
 | H-10 | **No existe la reversión de un pago o adelanto de cuenta** | búsqueda en `lib/` |
-| H-11 | El titular se crea `FAMILY` con `BY_ACTUAL_USAGE`. Un `ADMIN` histórico puede ser titular con confirmación (`MANUAL`) y un tercero no puede serlo. La UI nunca fija la política (RN-01) | `lib/data/owner_binding_store.dart:230-258`; `lib/domain/person_roles.dart:45-49` |
+| H-11 | El titular se crea `FAMILY` con `BY_ACTUAL_USAGE`. Un `ADMIN` histórico puede ser titular con confirmación (`MANUAL`) y un tercero no puede serlo. La UI nunca fija la política (RN-01) | `lib/data/access/owner_binding_store.dart:230-258`; `lib/domain/access/person_roles.dart:45-49` |
 
 ### 1.2 Lectura y pantallas
 
@@ -405,7 +405,7 @@ Cada prueba comprueba, sobre las mismas filas, las invariantes de §2.8 en la li
 | Id | Cambio |
 |---|---|
 | D-R1 | `addAccountPayment` (y un nuevo `registerAccountPayment` que devuelve las imputaciones escritas). Los candidatos son los **cargos** de §2.1 con pendiente = importe − revertido − imputado. El orden es **día local y luego id**. Sólo afecta a pagos nuevos. Sin esquema nuevo |
-| D-R2 | `accountLedger({personId})`: **una** consulta (`UNION ALL` de campañas, personas, asientos e imputaciones). La clasificación y los cálculos de §2.1 se hacen en Dart puro (`lib/domain/account_ledger.dart`), con los días locales de `campaign_calendar.dart` |
+| D-R2 | `accountLedger({personId})`: **una** consulta (`UNION ALL` de campañas, personas, asientos e imputaciones). La clasificación y los cálculos de §2.1 se hacen en Dart puro (`lib/domain/accounts/account_ledger.dart`), con los días locales de `campaign_calendar.dart` |
 | D-R3 | `accountSummaries({campaignId})` sobre D-R2: C, R, A y P del alcance, más *P* total, *u*, *L*, *X*, *F* y *N* también con filtro K, sin ADMIN y con el orden de §2.3 |
 | D-R4 | `accountStatement(personId, {campaignId})` sobre D-R2: desglose por origen, cronológico por período con apertura y cierre, y textos de estado (§2.5). Una consulta |
 | D-R5 | `dashboard()`: las cifras de familias, terceros y pagos recibidos salen de **una** lectura de D-R2 (sustituye tres consultas por una), con «A favor de …» |
@@ -434,7 +434,7 @@ Cada prueba comprueba, sobre las mismas filas, las invariantes de §2.8 en la li
 |---|---|
 | E-R1 | D-R2 añade a la **misma** consulta los vínculos (`owner_bindings`) y las aplicaciones de las personas que han sido titulares. Un asiento es propio según el criterio de clase de §7 (Q-3) |
 | E-R4 | **Escritura (A1):** `registerAccountPayment` imputa un pago nuevo sólo a cargos de su misma clase: el pago de un asiento no propio va a cargos no propios y el de uno propio, a cargos propios. **Lectura:** una imputación guardada entre clases distintas no cuenta como aplicada; queda sin imputar en la cuenta del crédito, con el texto «Imputado a un cargo propio de cuando era titular: X. Queda a favor.» (o, en un registro propio, «Imputado a un cargo por cobrar: X. No cuenta como cobro.») |
-| E-R5 | Personas y su detalle muestran el neto por cobrar del libro, sin lo propio (A2). El paso a modo propio se bloquea sólo por el saldo neto no propio de las demás personas (`OperationModeStore`, hallazgo 4), con la misma regla N ≠ 0. La consulta única vive en `lib/data/account_ledger_query.dart` y la usan el repositorio y el store |
+| E-R5 | Personas y su detalle muestran el neto por cobrar del libro, sin lo propio (A2). El paso a modo propio se bloquea sólo por el saldo neto no propio de las demás personas (`OperationModeStore`, hallazgo 4), con la misma regla N ≠ 0. La consulta única vive en `lib/data/repositories/accounts/account_ledger_query.dart` y la usan el repositorio y el store |
 | E-R2 | Consumo propio = aplicaciones no revertidas del titular dentro de su intervalo, con su costo FIFO, más las revertidas aparte. Va **dentro** de D-R2: no se añade ninguna consulta a `_load` de Cuentas |
 | E-R3 | Los asientos propios salen de cuentas por cobrar, Inicio («por cobrar», «Pagos recibidos», «Principales saldos», que pasa a leerse de D-R2 en `dashboard()`) y resumen de campaña. No cambia ninguna escritura |
 
