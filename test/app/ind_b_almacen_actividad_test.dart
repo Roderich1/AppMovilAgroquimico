@@ -391,7 +391,9 @@ void main() {
       expect(find.byKey(const Key('payment-personal-payer')), findsNothing);
       expect(find.textContaining('Paga el titular'), findsNothing);
       await tester.tap(find.text('Registrar'));
-      await settle(tester);
+      final notification = find.text('Pago al proveedor registrado.');
+      await waitFor(tester, notification);
+      expect(notification, findsOneWidget);
       final payments = await tester.runAsync(
         () => db!.rawQuery(
           'SELECT payer_person_id, amount_bob_minor FROM provider_payments '
@@ -406,9 +408,7 @@ void main() {
         () => db!.rawQuery('SELECT COUNT(*) n FROM account_transactions'),
       );
       expect(accountsAfter, accountsBefore);
-      // La pantalla vuelve a leer las compras y avisa: la deuda baja y la
-      // compra pagada pasa a «Pagada».
-      expect(find.text('Pago al proveedor registrado.'), findsOneWidget);
+      // Tras la recarga baja la deuda y la compra pagada pasa a «Pagada».
       await waitFor(
         tester,
         find.bySemanticsLabel(
