@@ -139,10 +139,14 @@ void main() {
       ),
     ))!;
     expect(rows, hasLength(2));
-    expect(
-      tester.widget<Text>(find.byKey(const Key('detail-amount'))).data,
-      '600,00',
+    final amount = find.byKey(const Key('detail-amount'));
+    await waitUntil(
+      tester,
+      'la recarga del saldo tras registrar el pago',
+      () => tester.widget<Text>(amount).data == '600,00',
+      state: () => tester.widget<Text>(amount).data ?? '',
     );
+    expect(tester.widget<Text>(amount).data, '600,00');
     await tester.tap(find.text('Cerrar'));
     await settle(tester);
 
