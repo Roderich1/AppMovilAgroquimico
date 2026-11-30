@@ -135,13 +135,22 @@ class AppDatabase {
   final DatabaseFactory? _factory;
   final String? _customPath;
   Database? _db;
+  Future<Database>? _opening;
   String? _path;
 
   final DatabaseReplacementGuard replacement = DatabaseReplacementGuard();
 
   Future<Database> get database async {
     await replacement.whenReadable();
-    return _db ??= await _open();
+    return _db ?? await (_opening ??= _openOnce());
+  }
+
+  Future<Database> _openOnce() async {
+    try {
+      return _db = await _open();
+    } finally {
+      _opening = null;
+    }
   }
 
   String? get openedPath => _path;
@@ -231,6 +240,7 @@ class AppDatabase {
   }
 
   Future<void> close() async {
+    await _opening;
     await _db?.close();
     _db = null;
   }

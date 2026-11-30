@@ -154,7 +154,12 @@ void main() {
 
         final upgraded = openDb(path);
         addTearDown(upgraded.close);
-        final db = await upgraded.database;
+        final opened = await Future.wait([
+          upgraded.database,
+          upgraded.database,
+        ]);
+        expect(identical(opened.first, opened.last), isTrue);
+        final db = opened.first;
         await db.rawQuery('PRAGMA journal_mode=WAL');
         expect(
           (await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)')).single['busy'],

@@ -188,7 +188,10 @@ void main() {
       await tester.tap(find.byKey(const Key('clarification-photo-consent')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('clarification-send')));
-      await settle(tester, rounds: 28);
+      final retryMessage = find.text(
+        'El envío de la respuesta con foto falló. Puede reintentar.',
+      );
+      await waitFor(tester, retryMessage);
       expect(staged.single['active_ingredient'], isNull);
       expect(staged.single['local_name'], 'boro');
       expect(staged.single['unit'], 'KG');
@@ -197,19 +200,12 @@ void main() {
       expect(uploads, hasLength(1));
       final failed = await tester.runAsync(() => store.byId(request.requestId));
       expect(failed?.clarificationReply?.error, 'PHOTO_STORAGE_UNAVAILABLE');
-      final retryMessage = find.text(
-        'El envío de la respuesta con foto falló. Puede reintentar.',
-      );
-      for (var poll = 0; poll < 12 && !tester.any(retryMessage); poll++) {
-        await settle(tester, rounds: 5);
-      }
-      expect(retryMessage, findsOneWidget);
 
       await tester.tap(find.text('Actualizar'));
       await settle(tester);
       expect(uploads, hasLength(1));
       await tester.tap(find.text('Reintentar respuesta'));
-      await settle(tester, rounds: 22);
+      await waitFor(tester, find.text('Foto enviada'));
       expect(uploads, [
         staged.first['operation_id'],
         staged.first['operation_id'],
