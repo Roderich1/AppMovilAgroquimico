@@ -74,6 +74,8 @@ class SyncOutboxStore implements SyncOutboxGateway {
     IntentionPlan plan,
     ContributionTarget target, {
     required String now,
+    String? validUntil,
+    int? roundVersion,
     Random? random,
   }) async {
     switch (plan) {
@@ -93,7 +95,14 @@ class SyncOutboxStore implements SyncOutboxGateway {
       case RewritePlan(:final entry, :final intention):
         final changed = await txn.update(
           'sync_outbox',
-          {..._intentionColumns(intention), 'updated_at': now},
+          {
+            ..._intentionColumns(
+              intention,
+              validUntil: validUntil,
+              roundVersion: roundVersion,
+            ),
+            'updated_at': now,
+          },
           where: "id=? AND status='PENDING' AND attempts=0",
           whereArgs: [entry.id],
         );
@@ -108,7 +117,11 @@ class SyncOutboxStore implements SyncOutboxGateway {
           'campaign_ref': target.campaignRef,
           'product_ref': target.productRef,
           'base_unit': target.baseUnit.code,
-          ..._intentionColumns(intention),
+          ..._intentionColumns(
+            intention,
+            validUntil: validUntil,
+            roundVersion: roundVersion,
+          ),
           'status': OutboxStatus.pending.code,
           'attempts': 0,
           'created_at': now,
@@ -118,28 +131,35 @@ class SyncOutboxStore implements SyncOutboxGateway {
     }
   }
 
-  static Map<String, Object?> _intentionColumns(PlannedIntention intention) => {
+  static Map<String, Object?> _intentionColumns(
+    PlannedIntention intention, {
+    String? validUntil,
+    int? roundVersion,
+  }) => {
     'action': intention.action.code,
     'quantity_base': intention.quantityBase,
+    'valid_until': intention.action.carriesValue ? validUntil : null,
+    'round_version': intention.action.carriesValue ? roundVersion : null,
     'predecessor_operation_id': intention.causal.predecessorOperationId,
     'predecessor_kind': intention.causal.predecessorKind?.code,
     'reconciliation_reference': intention.causal.reconciliationReference,
   };
 
   /// Marca [conflict] como resuelto por el propietario sobre el head que
-  /// Central mostró. La intención en conflicto no se modifica.
+  /// Central mostró. La intención en conflicto no se modifica. En `ROUND_STALE`
+  /// Central puede no haber registrado un head previo (null).
   static Future<void> markConflictResolved(
     Transaction txn,
     OutboxEntry conflict, {
-    required String headOperationId,
-    required PredecessorKind headKind,
+    required String? headOperationId,
+    required PredecessorKind? headKind,
     required String now,
   }) async {
     final changed = await txn.update(
       'sync_outbox',
       {
         'resolution_head_operation_id': headOperationId,
-        'resolution_head_kind': headKind.code,
+        'resolution_head_kind': headKind?.code,
         'resolved_at': now,
         'updated_at': now,
       },

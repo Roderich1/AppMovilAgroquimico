@@ -138,6 +138,8 @@ class OutboxEntry {
     required this.productRef,
     required this.baseUnit,
     required this.quantityBase,
+    this.validUntil,
+    this.roundVersion,
     required this.predecessorOperationId,
     required this.predecessorKind,
     required this.reconciliationReference,
@@ -167,6 +169,8 @@ class OutboxEntry {
 
   /// Decimal exacto en texto; null sólo para CANCEL.
   final String? quantityBase;
+  final String? validUntil;
+  final int? roundVersion;
   final String? predecessorOperationId;
   final PredecessorKind? predecessorKind;
   final String? reconciliationReference;
@@ -215,6 +219,8 @@ class OutboxEntry {
     productRef: row['product_ref']! as String,
     baseUnit: BaseUnit.fromCode(row['base_unit'])!,
     quantityBase: row['quantity_base'] as String?,
+    validUntil: row['valid_until'] as String?,
+    roundVersion: row['round_version'] as int?,
     predecessorOperationId: row['predecessor_operation_id'] as String?,
     predecessorKind: PredecessorKind.fromCode(row['predecessor_kind']),
     reconciliationReference: row['reconciliation_reference'] as String?,
@@ -317,11 +323,13 @@ SyncCodeFamily syncCodeFamily(String? code) {
     'PURPOSE_NOT_AUTHORIZED' => SyncCodeFamily.ownership,
     'REFERENCE_UNAVAILABLE' ||
     'UNIT_INCOMPATIBLE' ||
-    'QUANTITY_INVALID' => SyncCodeFamily.references,
+    'QUANTITY_INVALID' ||
+    'VALID_UNTIL_INVALID' => SyncCodeFamily.references,
     'CAUSAL_FORK' ||
     'STALE_PREDECESSOR' ||
     'CANCELLED_PREDECESSOR' ||
-    'RECONCILIATION_STALE' => SyncCodeFamily.causality,
+    'RECONCILIATION_STALE' ||
+    'ROUND_STALE' => SyncCodeFamily.causality,
     'IDEMPOTENCY_MISMATCH' ||
     'INVALID_PREDECESSOR' ||
     'INVALID_TRANSITION' ||
@@ -339,27 +347,35 @@ SyncCodeFamily syncCodeFamily(String? code) {
 /// Qué le dice al agricultor un código técnico, por familia; null si no hay
 /// nada que explicar (sin código o `OK`). No sustituye al código: la pantalla
 /// lo conserva en su detalle técnico.
-String? syncCodeExplanation(String? code) => switch (syncCodeFamily(code)) {
-  SyncCodeFamily.none => null,
-  SyncCodeFamily.network =>
-    'Sin respuesta del sindicato; se volverá a intentar con el mismo envío',
-  SyncCodeFamily.authorization => 'Falta verificar el acceso',
-  SyncCodeFamily.ownership =>
-    'El sindicato no reconoció a esta cuenta como titular de estos datos; '
-        'este envío no se aplicó',
-  SyncCodeFamily.references =>
-    'El sindicato no reconoce el producto o la campaña vinculados: revise '
-        'los vínculos',
-  SyncCodeFamily.causality =>
-    'Hay otra versión en el sindicato: decida en Necesidades o Consumo',
-  SyncCodeFamily.rejectedVersion =>
-    'El sindicato ya tenía otra versión; este envío no se aplicó. Si hace '
-        'falta, declare o publique de nuevo',
-  SyncCodeFamily.campaignState => rejectionExplanation(code),
-  SyncCodeFamily.request =>
-    'El sindicato no admitió el envío tal como está; nada se borró. Si hay '
-        'una versión nueva de la aplicación, actualícela',
-  SyncCodeFamily.other =>
-    'El sindicato respondió con un código que esta versión no explica; nada '
-        'se borró. Vea el detalle técnico',
-};
+String? syncCodeExplanation(String? code) {
+  if (code == 'ROUND_STALE') {
+    return 'Se cerró una convocatoria en el sindicato: sus datos se conservan y debe confirmar si desea publicarlos en la nueva ronda';
+  }
+  if (code == 'VALID_UNTIL_INVALID') {
+    return 'La fecha de vigencia no es válida o ya venció según la fecha del sindicato';
+  }
+  return switch (syncCodeFamily(code)) {
+    SyncCodeFamily.none => null,
+    SyncCodeFamily.network =>
+      'Sin respuesta del sindicato; se volverá a intentar con el mismo envío',
+    SyncCodeFamily.authorization => 'Falta verificar el acceso',
+    SyncCodeFamily.ownership =>
+      'El sindicato no reconoció a esta cuenta como titular de estos datos; '
+          'este envío no se aplicó',
+    SyncCodeFamily.references =>
+      'El sindicato no reconoce el producto o la campaña vinculados: revise '
+          'los vínculos',
+    SyncCodeFamily.causality =>
+      'Hay otra versión en el sindicato: decida en Necesidades o Consumo',
+    SyncCodeFamily.rejectedVersion =>
+      'El sindicato ya tenía otra versión; este envío no se aplicó. Si hace '
+          'falta, declare o publique de nuevo',
+    SyncCodeFamily.campaignState => rejectionExplanation(code),
+    SyncCodeFamily.request =>
+      'El sindicato no admitió el envío tal como está; nada se borró. Si hay '
+          'una versión nueva de la aplicación, actualícela',
+    SyncCodeFamily.other =>
+      'El sindicato respondió con un código que esta versión no explica; nada '
+          'se borró. Vea el detalle técnico',
+  };
+}

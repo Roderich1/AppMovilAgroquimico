@@ -1,6 +1,6 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-const int dbSchemaVersion = 22;
+const int dbSchemaVersion = 23;
 const int dbOwnerBindingsSinceVersion = 8;
 const int dbSyncSinceVersion = 9;
 const int dbReviewAuditSinceVersion = 11;
@@ -64,21 +64,7 @@ const String dbCampaignBindingsIndex =
     'CREATE UNIQUE INDEX idx_campaign_bindings_ref '
     'ON campaign_bindings(tenant_id, campaign_ref)';
 
-const List<String> dbSyncSchema = <String>[
-  dbCampaignBindingsTable,
-  dbCampaignBindingsIndex,
-  '''CREATE TABLE product_bindings (
-      product_id INTEGER PRIMARY KEY REFERENCES products(id),
-      tenant_id TEXT NOT NULL, product_ref TEXT NOT NULL,
-      central_name TEXT NOT NULL, central_unit TEXT NOT NULL,
-      base_unit TEXT NOT NULL CHECK(base_unit IN ('ML','G')),
-      status TEXT NOT NULL CHECK(status IN ('VALID','INVALID')),
-      invalid_reason TEXT CHECK(invalid_reason IN ('REFERENCE_MISSING','INACTIVE','NOT_LINKABLE')),
-      bound_at TEXT NOT NULL, checked_at TEXT NOT NULL,
-      CHECK((status = 'VALID') = (invalid_reason IS NULL)))''',
-  'CREATE UNIQUE INDEX idx_product_bindings_ref '
-      'ON product_bindings(tenant_id, product_ref)',
-  '''CREATE TABLE sync_outbox (
+const String dbSyncOutboxTable = '''CREATE TABLE sync_outbox (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       operation_id TEXT NOT NULL UNIQUE CHECK(length(operation_id) = 36),
       owner_binding_id INTEGER NOT NULL REFERENCES owner_bindings(id),
@@ -87,6 +73,8 @@ const List<String> dbSyncSchema = <String>[
       campaign_ref TEXT NOT NULL, product_ref TEXT NOT NULL,
       base_unit TEXT NOT NULL CHECK(base_unit IN ('ML','G')),
       quantity_base TEXT,
+      valid_until TEXT,
+      round_version INTEGER,
       predecessor_operation_id TEXT,
       predecessor_kind TEXT CHECK(predecessor_kind IN ('VALUE','CANCEL')),
       reconciliation_reference TEXT,
@@ -103,8 +91,11 @@ const List<String> dbSyncSchema = <String>[
       CHECK(action = 'PUBLISH' OR predecessor_operation_id IS NOT NULL),
       CHECK((status = 'ACKED') = (server_accepted_at IS NOT NULL)),
       CHECK((resolution_head_operation_id IS NULL) = (resolution_head_kind IS NULL)),
-      CHECK((resolved_at IS NULL) = (resolution_head_operation_id IS NULL)),
-      CHECK(resolved_at IS NULL OR status = 'CONFLICT'))''',
+      CHECK((resolved_at IS NULL) OR (resolution_head_operation_id IS NOT NULL) OR (last_code = 'ROUND_STALE')),
+      CHECK(resolved_at IS NOT NULL OR resolution_head_operation_id IS NULL),
+      CHECK(resolved_at IS NULL OR status = 'CONFLICT'))''';
+
+const List<String> dbSyncOutboxIndexesAndTriggers = <String>[
   'CREATE INDEX idx_sync_outbox_contribution ON sync_outbox('
       'owner_binding_id, projection_type, campaign_ref, product_ref, base_unit, id)',
   'CREATE INDEX idx_sync_outbox_status ON sync_outbox(status, next_attempt_at)',
@@ -120,6 +111,8 @@ const List<String> dbSyncSchema = <String>[
       OR NEW.action IS NOT OLD.action OR NEW.campaign_ref IS NOT OLD.campaign_ref
       OR NEW.product_ref IS NOT OLD.product_ref OR NEW.base_unit IS NOT OLD.base_unit
       OR NEW.quantity_base IS NOT OLD.quantity_base
+      OR NEW.valid_until IS NOT OLD.valid_until
+      OR NEW.round_version IS NOT OLD.round_version
       OR NEW.predecessor_operation_id IS NOT OLD.predecessor_operation_id
       OR NEW.predecessor_kind IS NOT OLD.predecessor_kind
       OR NEW.reconciliation_reference IS NOT OLD.reconciliation_reference)
@@ -128,19 +121,10 @@ const List<String> dbSyncSchema = <String>[
     WHEN OLD.status = 'ACKED' AND (NEW.status IS NOT 'ACKED'
       OR NEW.server_accepted_at IS NOT OLD.server_accepted_at)
     BEGIN SELECT RAISE(ABORT, 'sync_outbox: una aceptación es definitiva'); END''',
-  '''CREATE TABLE declared_needs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      owner_binding_id INTEGER NOT NULL REFERENCES owner_bindings(id),
-      campaign_id INTEGER NOT NULL REFERENCES campaigns(id),
-      product_id INTEGER NOT NULL REFERENCES products(id),
-      status TEXT NOT NULL CHECK(status IN ('ACTIVE','CANCELLED')),
-      quantity_base INTEGER CHECK(quantity_base >= 0),
-      reference_date TEXT NOT NULL,
-      current_version INTEGER NOT NULL CHECK(current_version >= 1),
-      updated_at TEXT NOT NULL,
-      UNIQUE(owner_binding_id, campaign_id, product_id),
-      CHECK((status = 'ACTIVE') = (quantity_base IS NOT NULL)))''',
-  '''CREATE TABLE declared_need_versions (
+];
+
+const String dbDeclaredNeedVersionsTable =
+    '''CREATE TABLE declared_need_versions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       declared_need_id INTEGER NOT NULL REFERENCES declared_needs(id),
       version INTEGER NOT NULL CHECK(version >= 1),
@@ -150,13 +134,60 @@ const List<String> dbSyncSchema = <String>[
       operation_id TEXT REFERENCES sync_outbox(operation_id),
       created_at TEXT NOT NULL,
       UNIQUE(declared_need_id, version),
-      CHECK((status = 'ACTIVE') = (quantity_base IS NOT NULL)))''',
-  '''CREATE TRIGGER trg_declared_needs_no_delete BEFORE DELETE ON declared_needs
-    BEGIN SELECT RAISE(ABORT, 'declared_needs no admite borrado'); END''',
+      CHECK((status = 'ACTIVE') = (quantity_base IS NOT NULL)))''';
+
+const List<String> dbDeclaredNeedVersionsTriggers = <String>[
   '''CREATE TRIGGER trg_declared_need_versions_no_delete BEFORE DELETE ON declared_need_versions
     BEGIN SELECT RAISE(ABORT, 'declared_need_versions no admite borrado'); END''',
   '''CREATE TRIGGER trg_declared_need_versions_no_update BEFORE UPDATE ON declared_need_versions
     BEGIN SELECT RAISE(ABORT, 'declared_need_versions es un historial inmutable'); END''',
+];
+
+const String dbNeedRoundBindingsTable =
+    '''CREATE TABLE IF NOT EXISTS need_round_bindings (
+      tenant_id TEXT NOT NULL,
+      campaign_ref TEXT NOT NULL,
+      product_ref TEXT NOT NULL,
+      base_unit TEXT NOT NULL CHECK(base_unit IN ('ML','G')),
+      round_version INTEGER NOT NULL CHECK(round_version >= 1),
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (tenant_id, campaign_ref, product_ref, base_unit))''';
+
+const List<String> dbSyncSchema = <String>[
+  dbCampaignBindingsTable,
+  dbCampaignBindingsIndex,
+  '''CREATE TABLE product_bindings (
+      product_id INTEGER PRIMARY KEY REFERENCES products(id),
+      tenant_id TEXT NOT NULL, product_ref TEXT NOT NULL,
+      central_name TEXT NOT NULL, central_unit TEXT NOT NULL,
+      base_unit TEXT NOT NULL CHECK(base_unit IN ('ML','G')),
+      status TEXT NOT NULL CHECK(status IN ('VALID','INVALID')),
+      invalid_reason TEXT CHECK(invalid_reason IN ('REFERENCE_MISSING','INACTIVE','NOT_LINKABLE')),
+      bound_at TEXT NOT NULL, checked_at TEXT NOT NULL,
+      CHECK((status = 'VALID') = (invalid_reason IS NULL)))''',
+  'CREATE UNIQUE INDEX idx_product_bindings_ref '
+      'ON product_bindings(tenant_id, product_ref)',
+  dbSyncOutboxTable,
+  ...dbSyncOutboxIndexesAndTriggers,
+  '''CREATE TABLE declared_needs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_binding_id INTEGER NOT NULL REFERENCES owner_bindings(id),
+      campaign_id INTEGER NOT NULL REFERENCES campaigns(id),
+      product_id INTEGER NOT NULL REFERENCES products(id),
+      status TEXT NOT NULL CHECK(status IN ('ACTIVE','CANCELLED')),
+      quantity_base INTEGER CHECK(quantity_base >= 0),
+      reference_date TEXT NOT NULL,
+      valid_until TEXT,
+      round_version INTEGER NOT NULL DEFAULT 1,
+      current_version INTEGER NOT NULL CHECK(current_version >= 1),
+      updated_at TEXT NOT NULL,
+      UNIQUE(owner_binding_id, campaign_id, product_id),
+      CHECK((status = 'ACTIVE') = (quantity_base IS NOT NULL)))''',
+  dbDeclaredNeedVersionsTable,
+  '''CREATE TRIGGER trg_declared_needs_no_delete BEFORE DELETE ON declared_needs
+    BEGIN SELECT RAISE(ABORT, 'declared_needs no admite borrado'); END''',
+  ...dbDeclaredNeedVersionsTriggers,
+  dbNeedRoundBindingsTable,
 ];
 
 const List<String> dbReversalEffectTables = <String>[

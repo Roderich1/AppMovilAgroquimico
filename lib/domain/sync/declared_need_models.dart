@@ -91,6 +91,8 @@ class DeclaredNeed {
     required this.status,
     required this.quantityBase,
     required this.referenceDate,
+    this.validUntil,
+    this.roundVersion = 1,
     required this.currentVersion,
     required this.updatedAt,
     required this.syncOperationId,
@@ -111,6 +113,8 @@ class DeclaredNeed {
   final DeclaredNeedStatus status;
   final int? quantityBase;
   final String referenceDate;
+  final String? validUntil;
+  final int roundVersion;
   final int currentVersion;
   final String updatedAt;
 
@@ -131,6 +135,20 @@ class DeclaredNeed {
   /// Conflicto pendiente de la decisión del propietario.
   bool get needsResolution =>
       syncStatus == OutboxStatus.conflict && !conflictResolved;
+
+  /// Conflicto por cierre de ronda de convocatoria conjunta (`ROUND_STALE`).
+  bool get isRoundStale => needsResolution && syncCode == 'ROUND_STALE';
+
+  /// `true` si la declaración tiene fecha de vigencia y venció antes del día civil de [now].
+  bool isExpiredOn(DateTime now) {
+    final day = validUntil;
+    if (day == null) return false;
+    final today =
+        '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    return day.compareTo(today) < 0;
+  }
 }
 
 class DeclaredNeedVersion {
@@ -169,13 +187,25 @@ abstract interface class DeclaredNeedGateway {
     required DateTime referenceDate,
     required int productId,
     required int quantityBase,
+    DateTime? validUntil,
   });
-  Future<int> updateQuantity(int needId, int quantityBase);
+  Future<int> updateQuantity(
+    int needId,
+    int quantityBase, {
+    DateTime? validUntil,
+  });
+  Future<int> renewValidity(
+    int needId, {
+    required DateTime validUntil,
+    int? quantityBase,
+  });
   Future<void> withdraw(int needId);
   Future<List<DeclaredNeedVersion>> history(int needId);
   Future<void> resolveConflict({
     required int needId,
     required ConflictChoice choice,
     required OperationView view,
+    DateTime? validUntil,
+    int? roundVersion,
   });
 }

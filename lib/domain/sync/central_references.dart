@@ -177,3 +177,54 @@ class CentralReferences {
   static String _ref(Object? value) =>
       value is String && canonicalUuid.hasMatch(value) ? value : _invalid();
 }
+
+/// Ronda vigente de necesidad declarada para `(campaignRef, productRef, baseUnit)`
+/// según `GET /api/v1/sync/v1/need-rounds`.
+class CentralNeedRound {
+  const CentralNeedRound({
+    required this.campaignRef,
+    required this.productRef,
+    required this.baseUnit,
+    required this.roundVersion,
+  });
+
+  final String campaignRef;
+  final String productRef;
+  final BaseUnit baseUnit;
+  final int roundVersion;
+
+  static CentralNeedRound? tryParse(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final campaignRef = raw['campaign_ref'];
+    final productRef = raw['product_ref'];
+    final unit = BaseUnit.fromCode(raw['base_unit']);
+    final roundVersion = raw['round_version'];
+    if (campaignRef is! String ||
+        productRef is! String ||
+        unit == null ||
+        roundVersion is! int ||
+        roundVersion < 1) {
+      return null;
+    }
+    return CentralNeedRound(
+      campaignRef: campaignRef,
+      productRef: productRef,
+      baseUnit: unit,
+      roundVersion: roundVersion,
+    );
+  }
+}
+
+List<CentralNeedRound>? parseCentralNeedRounds(Object? json) {
+  if (json is! Map<String, dynamic>) return null;
+  if (json['contractVersion'] != 1) return null;
+  final rawRounds = json['rounds'];
+  if (rawRounds is! List) return null;
+  final result = <CentralNeedRound>[];
+  for (final item in rawRounds) {
+    final parsed = CentralNeedRound.tryParse(item);
+    if (parsed == null) return null;
+    result.add(parsed);
+  }
+  return result;
+}

@@ -270,9 +270,12 @@ void main() {
         );
       final connectivity = StreamController<bool>();
       addTearDown(connectivity.close);
-      final methods = <String>[];
+      final requests = <(String, String)>[];
       final client = MockClient((request) async {
-        methods.add(request.method);
+        requests.add((request.method, request.url.path));
+        if (request.url.path == '/api/v1/sync/v1/need-rounds') {
+          return jsonResponse({'contractVersion': 1, 'rounds': []}, 200);
+        }
         expect(request.url.path, '/api/v1/sync/v1/references');
         final products = [
           centralProduct(),
@@ -339,12 +342,15 @@ void main() {
       );
       connectivity.add(false);
       await settle(tester);
-      expect(methods, isEmpty);
+      expect(requests, isEmpty);
       expect(find.textContaining('Sin conexión'), findsOneWidget);
 
       connectivity.add(true);
       await settle(tester);
-      expect(methods, ['GET']);
+      expect(requests, [
+        ('GET', '/api/v1/sync/v1/references'),
+        ('GET', '/api/v1/sync/v1/need-rounds'),
+      ]);
       expect(find.textContaining('Actualizado a las'), findsOneWidget);
 
       final row = find.byKey(
@@ -382,7 +388,10 @@ void main() {
         otherLitreRef,
       );
       expect(access.current, isNull);
-      expect(methods, ['GET']);
+      expect(requests, [
+        ('GET', '/api/v1/sync/v1/references'),
+        ('GET', '/api/v1/sync/v1/need-rounds'),
+      ]);
     },
   );
 

@@ -266,10 +266,21 @@ void main() {
     expect((await store.call(callId))?.name, 'Copia local');
   });
 
+  Future<http.Response> referencesAndRounds(http.Request request) async {
+    switch (request.url.path) {
+      case '/api/v1/sync/v1/need-rounds':
+        return jsonResponse({'contractVersion': 1, 'rounds': []}, 200);
+      case '/api/v1/sync/v1/references':
+        return jsonResponse(referencesJson(), 200);
+      default:
+        throw StateError('Unexpected route: ${request.url.path}');
+    }
+  }
+
   test(
     'las referencias validadas quedan disponibles al reabrir sin conexión',
     () async {
-      final holder = scope((_) async => jsonResponse(referencesJson(), 200));
+      final holder = scope(referencesAndRounds);
       await holder.read(unionRefreshProvider.notifier).refresh({
         UnionFeed.references,
       }, reconnect: true);
@@ -281,14 +292,14 @@ void main() {
       expect(status.references?.product(litreRef)?.name, 'Herbicida central');
       expect(status.lastRead, isNotNull);
       expect(status.issue, UnionReadIssue.offline);
-      expect(sent, ['GET']);
+      expect(sent, ['GET', 'GET']);
     },
   );
 
   test(
     'el primer ciclo conectado renueva referencias recientes marcadas sin red',
     () async {
-      final container = scope((_) async => jsonResponse(referencesJson(), 200));
+      final container = scope(referencesAndRounds);
       final refresh = container.read(unionRefreshProvider.notifier);
       await refresh.refresh({UnionFeed.references});
       await refresh.refresh({UnionFeed.references}, connected: false);
@@ -297,7 +308,7 @@ void main() {
         UnionReadIssue.offline,
       );
       await refresh.refresh({UnionFeed.references});
-      expect(sent, ['GET', 'GET']);
+      expect(sent, ['GET', 'GET', 'GET', 'GET']);
       expect(
         container.read(unionRefreshProvider)[UnionFeed.references]?.issue,
         isNull,

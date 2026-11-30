@@ -17,6 +17,14 @@ Map<String, Object?> envelopeOf(OutboxEntry entry) => {
     'product_ref': entry.productRef,
     'base_unit': entry.baseUnit.code,
     if (entry.action.carriesValue) 'quantity_base': entry.quantityBase,
+    if (entry.action.carriesValue &&
+        entry.projectionType == ProjectionType.declaredNeed &&
+        entry.validUntil != null)
+      'valid_until': entry.validUntil,
+    if (entry.action.carriesValue &&
+        entry.projectionType == ProjectionType.declaredNeed &&
+        entry.roundVersion != null)
+      'round_version': entry.roundVersion,
   },
 };
 
@@ -28,6 +36,7 @@ enum AckOutcome {
     'STALE_PREDECESSOR',
     'CANCELLED_PREDECESSOR',
     'RECONCILIATION_STALE',
+    'ROUND_STALE',
   }),
   rejected('REJECTED', 'MOVE_TO_TERMINAL_FAILURE', {
     'IDEMPOTENCY_MISMATCH',
@@ -38,6 +47,7 @@ enum AckOutcome {
     'REFERENCE_UNAVAILABLE',
     'UNIT_INCOMPATIBLE',
     'QUANTITY_INVALID',
+    'VALID_UNTIL_INVALID',
     'INVALID_PREDECESSOR',
     'INVALID_TRANSITION',
     'OWNERSHIP_NOT_PROVEN',
@@ -212,6 +222,7 @@ class OperationView {
     'ACTIVE',
     'CANCELLED',
     'CONTESTED',
+    'ARCHIVED',
   };
 
   /// Exactamente `{ack, contribution}`; contribution con sus tres claves o

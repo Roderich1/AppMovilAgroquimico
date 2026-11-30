@@ -592,6 +592,25 @@ class SyncController extends Notifier<SyncState> {
     }
   }
 
+  /// Una republicación confirmada necesita la ronda que devuelve Central.
+  Future<void> refreshNeedRounds() async {
+    final access = await ensureAccess();
+    await _loadNeedRounds(access);
+  }
+
+  Future<void> _loadNeedRounds(VerifiedAccess access) async {
+    final isCurrent = _readGuard(ref, access);
+    requireCurrentRead(isCurrent);
+    final rounds = await ref
+        .read(syncApiProvider)
+        .needRounds(access.accessToken);
+    requireCurrentRead(isCurrent);
+    await ref
+        .read(centralBindingStoreProvider)
+        .saveNeedRounds(access.scope.tenantId, rounds);
+    requireCurrentRead(isCurrent);
+  }
+
   /// Lee referencias del mismo titular y revalida sus vínculos locales.
   Future<CentralReferences> readReferences(VerifiedAccess access) async {
     final isCurrent = _readGuard(ref, access);
@@ -618,6 +637,13 @@ class SyncController extends Notifier<SyncState> {
             access.scope.tenantId,
             cacheFor: access.scope,
           );
+      try {
+        await _loadNeedRounds(access);
+      } on SyncQueryException catch (error) {
+        // Las referencias siguen disponibles en un servidor que todavía no
+        // expone las rondas. Los errores de acceso se tratan más abajo.
+        if (error.authRequired || error.forbidden) rethrow;
+      }
       requireCurrentRead(isCurrent);
       return references;
     } on SyncQueryException catch (error) {
