@@ -73,9 +73,16 @@ String? _precedingProduct(
   }
   if (to <= nameStart) return null;
   final name = words.sublist(nameStart, to).join(' ');
-  return _resolveProduct(name, products).state == ResolutionState.missing
-      ? null
-      : name;
+  final resolution = _resolveProduct(name, products);
+  if (resolution.state == ResolutionState.resolved) return name;
+  if (words[nameStart] == 'con' && nameStart + 1 < to) {
+    final withoutPreposition = words.sublist(nameStart + 1, to).join(' ');
+    if (_resolveProduct(withoutPreposition, products).state ==
+        ResolutionState.resolved) {
+      return withoutPreposition;
+    }
+  }
+  return resolution.state == ResolutionState.missing ? null : name;
 }
 
 bool _startsProductThenMeasure(
@@ -240,7 +247,12 @@ _Heard _scan(
             before == null ||
             _resolveProduct(after, products).state != ResolutionState.missing);
 
-    if (before == null && after.isEmpty && !endsSegment(words, j)) {
+    final measureAndPriceOnly =
+        before == null && after.isEmpty && clause != null;
+    if (before == null &&
+        after.isEmpty &&
+        !measureAndPriceOnly &&
+        !endsSegment(words, j)) {
       i = j;
       continue;
     }
@@ -248,7 +260,7 @@ _Heard _scan(
       suffixNamesProduct ? after : before ?? '',
       otherProductHeard: suffixNamesProduct ? before : null,
       explicitNew: m.start > 0 && _another.contains(words[m.start - 1]),
-      open: after.isEmpty && nameStart > m.end,
+      open: measureAndPriceOnly || (after.isEmpty && nameStart > m.end),
     );
     line.quantity = measureField<SpokenQuantity>(
       words,

@@ -155,6 +155,48 @@ void main() {
     expect(result.unplacedPrice, isNotNull);
   });
 
+  test(
+    'recupera producto y precio explícitos si falta la cifra de la medida',
+    () {
+      final line = hear(
+        'Del Boro Foliar con algunos litros. El precio por litro fue trece bolivianos.',
+      ).draft.lines.single;
+      expect(line.product.value, boro);
+      expect(line.quantity.status, FieldStatus.missing);
+      expect(line.unitPriceMinor, 1300);
+      expect(line.currency.value, CurrencyCode.bob);
+    },
+  );
+
+  test(
+    'conserva el producto exacto tras una preposición sin adivinar otro',
+    () {
+      final exact = hear('Con Eco cien, dos kilos, a 4 dólares el kilo')
+          .draft
+          .lines
+          .single;
+      expect(exact.product.value, eco);
+      expect(exact.quantityBase, 2000);
+      final unknown = hear('Con Insumo Ajeno, dos kilos, a 4 dólares el kilo');
+      final pending = unknown.draft.lines.single;
+      expect(pending.product.isResolved, isFalse);
+      expect(pending.quantity.value?.thousandths, 2000);
+      expect(pending.price.value?.minorPerUnit, 400);
+      expect(pending.currency.value, CurrencyCode.usd);
+
+      final current = hear('Compré Eco cien').draft;
+      final combined = interpretPurchase(
+        'Con Insumo Ajeno, dos kilos, a 4 dólares el kilo',
+        current,
+        catalog,
+      ).draft.lines;
+      expect(combined, hasLength(2));
+      expect(combined.first.product.value, eco);
+      expect(combined.first.quantity.status, FieldStatus.missing);
+      expect(combined.last.product.isResolved, isFalse);
+    },
+  );
+
   test('un pago sin datos de un producto sigue fuera del flujo', () {
     final payment = hear('Pagué veinticuatro bolivianos en total al proveedor');
     expect(payment.draft.lines, isEmpty);

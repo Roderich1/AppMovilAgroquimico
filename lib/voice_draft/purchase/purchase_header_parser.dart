@@ -84,11 +84,12 @@ _productMention(
   List<String> words,
   VoiceCatalog catalog,
 ) {
+  final partial = _partialProductWithUnit(words, catalog.products);
   var start = _afterPurchaseVerb(words) ?? 0;
   while (start < words.length && _purchaseLead.contains(words[start])) {
     start++;
   }
-  final lead = start > 0;
+  final lead = start > 0 || partial != null;
   var j = start;
   while (j < words.length &&
       !_priceConnectors.contains(words[j]) &&
@@ -103,9 +104,11 @@ _productMention(
     nameEnd--;
   }
   if (nameEnd <= start) return null;
-  final name = words.sublist(start, nameEnd).join(' ');
+  final name = partial?.name ?? words.sublist(start, nameEnd).join(' ');
   final totalIntro = _totalIntroEnd(words, j);
-  final clause = j >= words.length
+  final clause = partial != null
+      ? partial.price
+      : j >= words.length
       ? null
       : totalIntro != null
       ? _readClause(words, totalIntro, totalSaidBefore: true)
@@ -256,6 +259,55 @@ _productMention(
     code: '${_matchCode(product.status)}-nueva',
   );
 }
+
+/// «Del producto con … litros»: conserva un nombre exacto y, si se indicó
+/// después por separado, su precio. El tramo sin cifra nunca sugiere cantidad.
+({String name, _PriceClause? price})? _partialProductWithUnit(
+  List<String> words,
+  List<CatalogEntry> products,
+) {
+  if (words.length < 4 || !const {'de', 'del'}.contains(words.first)) {
+    return null;
+  }
+  final separator = words.indexOf('con', 1);
+  if (separator <= 1) return null;
+  final name = words.sublist(1, separator).join(' ');
+  final match = _resolveProduct(name, products);
+  if (match.state != ResolutionState.resolved) return null;
+
+  var at = separator + 1;
+  while (at < words.length && unitWord(words[at]) == null) {
+    if (_startsOtherField(words[at])) return null;
+    at++;
+  }
+  if (at == words.length || unitWord(words[at])!.family != match.entry?.unit) {
+    return null;
+  }
+  at++;
+  while (at < words.length && words[at] == ',') {
+    at++;
+  }
+  if (at == words.length) return (name: name, price: null);
+  if (const {'el', 'la', 'su'}.contains(words[at])) at++;
+  if (at == words.length || words[at] != 'precio') return null;
+  final price = _readClause(words, at);
+  if (price != null && words.skip(price.end).any((word) => word != ',')) {
+    return null;
+  }
+  return (name: name, price: price);
+}
+
+bool _startsOtherField(String word) =>
+    word == ',' ||
+    word == 'y' ||
+    word == 'precio' ||
+    _priceConnectors.contains(word) ||
+    _another.contains(word) ||
+    _purchaseVerbs.contains(word) ||
+    _supplierKeys.contains(word) ||
+    _currencyLike(word) ||
+    isNumberWord(word) ||
+    readNumberAt([word], 0) != null;
 
 String? _nameAfter(List<String> words, Set<String> keys) {
   for (var i = 0; i < words.length; i++) {
