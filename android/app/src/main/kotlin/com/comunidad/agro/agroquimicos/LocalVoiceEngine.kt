@@ -491,8 +491,7 @@ class LocalVoiceEngine(
     /**
      * Lee del micrófono en bloques de 100 ms hacia [queue] mientras
      * [capturing] sea cierto. Cola llena: se tira lo más viejo y se cuenta
-     * ([onDrop]). Al salir cierra la fuente y encola [END]. Común a los dos
-     * tipos de turno.
+     * ([onDrop]). Al salir cierra la fuente y encola [END] para Vosk.
      */
     private fun pump(
         audio: PcmSource,

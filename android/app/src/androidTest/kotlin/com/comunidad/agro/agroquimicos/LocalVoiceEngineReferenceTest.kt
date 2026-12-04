@@ -211,6 +211,7 @@ class LocalVoiceEngineReferenceTest {
             assertTrue(info.all { it.getInt("droppedMs") == 0 && it.getInt("beamSize") == 5 })
             assertTrue(info.first().getLong("loadMs") > 0)
             assertEquals(0L, info.last().getLong("loadMs"))
+            info.forEach { android.util.Log.i("AgroVozSynthetic", it.toString()) }
         } finally {
             engine.release()
         }
