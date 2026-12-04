@@ -57,12 +57,14 @@ String? _precedingProduct(
   List<String> words,
   int from,
   int to,
-  List<CatalogEntry> products,
-) {
+  List<CatalogEntry> products, {
+  bool keepUnresolved = false,
+}) {
   while (from < to && const {',', 'y'}.contains(words[from])) {
     from++;
   }
-  var nameStart = from + (_afterPurchaseVerb(words.sublist(from, to)) ?? 0);
+  final purchaseLead = _afterPurchaseVerb(words.sublist(from, to));
+  var nameStart = from + (purchaseLead ?? 0);
   while (nameStart < to &&
       const {',', 'de', 'del'}.contains(words[nameStart])) {
     nameStart++;
@@ -75,12 +77,21 @@ String? _precedingProduct(
   final name = words.sublist(nameStart, to).join(' ');
   final resolution = _resolveProduct(name, products);
   if (resolution.state == ResolutionState.resolved) return name;
-  if (words[nameStart] == 'con' && nameStart + 1 < to) {
-    final withoutPreposition = words.sublist(nameStart + 1, to).join(' ');
+  final withProduct = words[nameStart] == 'con' && nameStart + 1 < to;
+  if (withProduct) {
+    nameStart++;
+    final withoutPreposition = words.sublist(nameStart, to).join(' ');
     if (_resolveProduct(withoutPreposition, products).state ==
         ResolutionState.resolved) {
       return withoutPreposition;
     }
+  }
+  // Si se oyó un nombre en la posición del producto, conserva lo que se
+  // dijo para revisión. Una medida sola conserva las reglas de asociación.
+  if (resolution.state == ResolutionState.missing &&
+      keepUnresolved &&
+      (withProduct || purchaseLead != null)) {
+    return bareName(words.sublist(nameStart, to));
   }
   return resolution.state == ResolutionState.missing ? null : name;
 }
@@ -186,7 +197,13 @@ _Heard _scan(
     var j = m.end;
     final before =
         priceBeforeMeasure?.product ??
-        _precedingProduct(words, segmentStart, m.start, products);
+        _precedingProduct(
+          words,
+          segmentStart,
+          m.start,
+          products,
+          keepUnresolved: true,
+        );
     if (j < words.length && (words[j] == 'de' || words[j] == 'del')) j++;
     final nameStart = j;
     while (j < words.length && !_stop.contains(words[j])) {
@@ -247,12 +264,7 @@ _Heard _scan(
             before == null ||
             _resolveProduct(after, products).state != ResolutionState.missing);
 
-    final measureAndPriceOnly =
-        before == null && after.isEmpty && clause != null;
-    if (before == null &&
-        after.isEmpty &&
-        !measureAndPriceOnly &&
-        !endsSegment(words, j)) {
+    if (before == null && after.isEmpty && !endsSegment(words, j)) {
       i = j;
       continue;
     }
@@ -260,7 +272,7 @@ _Heard _scan(
       suffixNamesProduct ? after : before ?? '',
       otherProductHeard: suffixNamesProduct ? before : null,
       explicitNew: m.start > 0 && _another.contains(words[m.start - 1]),
-      open: measureAndPriceOnly || (after.isEmpty && nameStart > m.end),
+      open: after.isEmpty && nameStart > m.end,
     );
     line.quantity = measureField<SpokenQuantity>(
       words,
