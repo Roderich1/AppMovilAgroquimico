@@ -61,6 +61,10 @@ class LocalVoiceEngineReferenceTest {
                     .put("vosk", vosk).put("review", review ?: JSONObject.NULL).put("reviewMs", reviewMs),
             )
 
+        override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) =
+            add(JSONObject().put("type", "turnText").put("gen", gen).put("text", text ?: JSONObject.NULL)
+                .put("outcome", outcome).put("info", JSONObject(info)))
+
         override fun onEnded(gen: Int, reason: String) {
             add(JSONObject().put("type", "ended").put("gen", gen).put("reason", reason))
             ended.countDown()
@@ -137,7 +141,7 @@ class LocalVoiceEngineReferenceTest {
 
     @Test
     fun referenceAudioThroughTheRealEngine() {
-        val files = wavs()
+        val files = wavs().filterNot { it.startsWith("whole_") }
         assumeTrue("no hay audio de referencia en los assets de la prueba", files.isNotEmpty())
         var gen = 100
         for (file in files) {
@@ -172,6 +176,43 @@ class LocalVoiceEngineReferenceTest {
                     .map { it.second.getString("text") }.filter { it.isNotEmpty() }.distinct()
                 assertTrue("${file}: sin parciales progresivos", early.size >= 2)
             }
+        }
+    }
+
+    @Test
+    fun paddedPurchaseKeepsSpeechAndReusesWhisperSmall() {
+        val file = wavs("whole_").firstOrNull()
+        assumeTrue(file != null)
+        val turns = CountDownLatch(2)
+        val coldDone = CountDownLatch(1)
+        val recorder = Recorder()
+        val listener = object : LocalVoiceEngine.Listener by recorder {
+            override fun onEnded(gen: Int, reason: String) {
+                recorder.onEnded(gen, reason)
+                if (gen == 301) coldDone.countDown()
+                turns.countDown()
+            }
+        }
+        val engine = LocalVoiceEngine(context, listener) { WavSource(file!!, pace = false) }
+        try {
+            engine.start(301, "Boro Foliar, litro, bolivianos.", false,
+                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5)
+            assertTrue(coldDone.await(70, TimeUnit.SECONDS))
+            engine.start(302, "Boro Foliar, litro, bolivianos.", false,
+                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5)
+            assertTrue(turns.await(70, TimeUnit.SECONDS))
+            record(file!!, recorder)
+            assertTrue(recorder.of("error").isEmpty())
+            val outputs = recorder.of("turnText").map { it.second }
+            assertEquals(2, outputs.size)
+            assertTrue(outputs.all { it.getString("outcome") == "ok" && it.getString("text").isNotBlank() })
+            val info = outputs.map { it.getJSONObject("info") }
+            assertTrue(info.all { it.getLong("audioMs") - it.getLong("processedAudioMs") >= 1000 })
+            assertTrue(info.all { it.getInt("droppedMs") == 0 && it.getInt("beamSize") == 5 })
+            assertTrue(info.first().getLong("loadMs") > 0)
+            assertEquals(0L, info.last().getLong("loadMs"))
+        } finally {
+            engine.release()
         }
     }
 

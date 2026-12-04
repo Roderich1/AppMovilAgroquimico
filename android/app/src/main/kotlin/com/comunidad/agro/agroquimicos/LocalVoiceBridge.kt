@@ -49,10 +49,11 @@ class LocalVoiceBridge(
         val turnMaxMs: Long,
         val turnTimeoutMs: Long,
         val beamSize: Int,
+        val wholeThreads: Int?,
     ) {
         fun startOn(engine: LocalVoiceEngine) = engine.start(
             gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
-            beamSize,
+            beamSize, wholeThreads,
         )
     }
 
@@ -103,9 +104,10 @@ class LocalVoiceBridge(
                     ?: LocalVoiceEngine.DEFAULT_TURN_TIMEOUT_MS
                 // Ancho del haz del turno entero (F09, 2026-11-10); 1 = voraz.
                 val beamSize = call.argument<Number>("beamSize")?.toInt() ?: 1
+                val wholeThreads = call.argument<Number>("wholeThreads")?.toInt()
                 val pending = PendingStart(
                     gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
-                    beamSize,
+                    beamSize, wholeThreads,
                 )
                 if (hasMicPermission()) {
                     pending.startOn(engine)

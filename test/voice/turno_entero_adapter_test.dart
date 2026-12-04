@@ -257,6 +257,47 @@ void main() {
     },
   );
 
+  test(
+    'silencio digital al tope: informa sin coincidencia y conserva métricas',
+    () async {
+      final adapter = build();
+      final events = <TranscriptionEvent>[];
+      adapter.events.listen(events.add);
+      await adapter.start(request);
+      native({'type': 'stage', 'gen': gen(), 'stage': 'listening'});
+      native({
+        'type': 'turnText',
+        'gen': gen(),
+        'text': '',
+        'ms': 0,
+        'outcome': 'noSignal',
+        'info': {
+          ...info(),
+          'audioMs': 30000,
+          'processedAudioMs': 0,
+          'preprocessUs': 150,
+          'threads': 4,
+          'inferenceMs': 0,
+          'closedBy': 'maxDuration',
+        },
+      });
+      native({'type': 'ended', 'gen': gen(), 'reason': 'noSignal'});
+      await Future<void>.delayed(Duration.zero);
+      expect(events.whereType<TranscriptionSegment>(), isEmpty);
+      expect(events.whereType<TranscriptionTimeout>(), isEmpty);
+      expect(events.whereType<TranscriptionNoMatch>(), hasLength(1));
+      expect(
+        events.whereType<TranscriptionTurnEnded>().single.reason,
+        TranscriptionEndReason.noMatch,
+      );
+      final metric = VoiceExperiment.instance.turnMetrics.single;
+      expect(metric.processedAudioMs, 0);
+      expect(metric.preprocessUs, 150);
+      expect(metric.threads, 4);
+      expect(metric.audioMs, 30000);
+    },
+  );
+
   test('modelo no disponible: el error nativo cierra el turno con su código '
       'y la sesión queda recuperable', () async {
     final adapter = build(variant: 'small');

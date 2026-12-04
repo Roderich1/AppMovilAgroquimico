@@ -298,6 +298,9 @@ final class SingleTranscriberTurnMetric {
     this.leadingQuietMs,
     this.trailingQuietMs,
     this.droppedMs = 0,
+    this.processedAudioMs,
+    this.preprocessUs,
+    this.threads,
   });
 
   /// Ancho del haz con que se decodificó (1 = voraz), según el motor.
@@ -330,6 +333,9 @@ final class SingleTranscriberTurnMetric {
   final int? speechDbfs;
   final int loadMs;
   final int inferenceMs;
+  final int? processedAudioMs;
+  final int? preprocessUs;
+  final int? threads;
 
   /// `stoppedByUser`, `maxDuration`, `error`.
   final String closedBy;
@@ -341,6 +347,7 @@ final class SingleTranscriberTurnMetric {
       'audio=${audioMs}ms habla=${speechMs}ms '
       'nivelHabla=${speechDbfs == null ? '-' : '${speechDbfs}dBFS'} '
       'carga=${loadMs}ms inferencia=${inferenceMs}ms cierre=${_safe(closedBy)} '
+      'audioProcesadoMs=${processedAudioMs ?? '-'} preprocesoUs=${preprocessUs ?? '-'} hilos=${threads ?? '-'} '
       'haz=$beamSize silencioInicio=${leadingQuietMs ?? '-'}ms '
       'silencioFin=${trailingQuietMs ?? '-'}ms perdido=${droppedMs}ms';
 

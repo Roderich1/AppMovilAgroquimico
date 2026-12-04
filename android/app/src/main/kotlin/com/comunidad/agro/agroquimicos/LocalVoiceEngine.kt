@@ -72,6 +72,17 @@ class LocalVoiceEngine(
         /** Bloquea hasta tener audio. [EOF] al terminar; otro negativo es error. */
         fun read(buffer: ShortArray): Int
 
+        /** El micrófono puede escribir directamente en el buffer acotado del turno. */
+        fun readInto(buffer: ShortArray, offset: Int, count: Int): Int {
+            val block = ShortArray(count)
+            val read = read(block)
+            if (read > 0) block.copyInto(buffer, offset, endIndex = read)
+            return read
+        }
+
+        /** Desbloquea al lector. El turno entero espera su retorno antes de liberar la fuente. */
+        fun stopReading() = close()
+
         /** Desbloquea [read] y suelta el recurso. Idempotente. */
         fun close()
 
@@ -82,7 +93,7 @@ class LocalVoiceEngine(
 
     /** El micrófono, con `AudioRecord`. El permiso lo comprobó el puente. */
     class MicrophoneSource : PcmSource {
-        private var record: AudioRecord? = null
+        @Volatile private var record: AudioRecord? = null
 
         @SuppressLint("MissingPermission")
         override fun open(): Pair<String, String>? {
@@ -126,6 +137,19 @@ class LocalVoiceEngine(
 
         override fun read(buffer: ShortArray): Int =
             record?.read(buffer, 0, buffer.size) ?: PcmSource.EOF
+
+        override fun readInto(buffer: ShortArray, offset: Int, count: Int): Int =
+            record?.read(buffer, offset, count, AudioRecord.READ_BLOCKING) ?: PcmSource.EOF
+
+        @Synchronized
+        override fun stopReading() {
+            val audio = record ?: return
+            try {
+                if (audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) audio.stop()
+            } catch (_: IllegalStateException) {
+                // El lector ya tiene la orden de terminar y liberará la fuente.
+            }
+        }
 
         @Synchronized
         override fun close() {
@@ -193,6 +217,10 @@ class LocalVoiceEngine(
     /** Carga de modelos y orden de start/stop/cancel. Nunca el hilo principal. */
     private val control: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "agro-voz-control")
+    }
+
+    private val wholeReader: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "agro-voz-turno")
     }
 
     /** Una revisión a la vez en todo el proceso: es la parte pesada. */
@@ -359,6 +387,7 @@ class LocalVoiceEngine(
         turnTimeoutMs: Long = DEFAULT_TURN_TIMEOUT_MS,
         /** Ancho del haz del turno entero: 1 = voraz (como antes). */
         beamSize: Int = 1,
+        wholeThreads: Int? = null,
     ) {
         if (turn != null) {
             listener.onError(gen, "busy", "turn-already-open")
@@ -370,6 +399,7 @@ class LocalVoiceEngine(
                 turnMaxMs.coerceIn(MIN_TURN_MAX_MS, MAX_TURN_MAX_MS),
                 turnTimeoutMs.coerceIn(MIN_REVIEW_TIMEOUT_MS, MAX_TURN_TIMEOUT_MS),
                 beamSize.coerceIn(1, MAX_BEAM_SIZE),
+                (wholeThreads ?: threads()).coerceIn(1, threads()),
             )
             turn = whole
             control.execute {
@@ -377,7 +407,7 @@ class LocalVoiceEngine(
                 // El modelo se carga mientras se habla: «Terminar» no espera
                 // la carga entera. Vosk no se carga ni se usa en este modo.
                 reviewer.execute { whole.preloadModel() }
-                whole.begin()
+                wholeReader.execute { whole.begin() }
             }
             return
         }
@@ -899,13 +929,13 @@ class LocalVoiceEngine(
         val maxMs: Long,
         val timeoutMs: Long,
         val beamSize: Int,
+        val threadsInUse: Int,
     ) : ActiveTurn {
         @Volatile override var cancelled = false
-        @Volatile private var capturing = true
-        @Volatile private var endReason = "stoppedByUser"
-        @Volatile private var source: PcmSource? = null
-        @Volatile private var dropped = 0
-        private val queue = ArrayBlockingQueue<ShortArray>(QUEUE_CHUNKS)
+        private val capture = WholeTurnCapture(
+            (maxMs * SAMPLE_RATE / 1000).toInt(), CHUNK_SAMPLES,
+        ) { listener.onStage(gen, "processing") }
+        private val inferenceToken = Any()
         private var preloadMs = 0L // Sólo accede el hilo reviewer.
 
         fun preloadModel() {
@@ -919,89 +949,51 @@ class LocalVoiceEngine(
 
         fun begin() {
             if (cancelled) return
-            val audio = openSource()
-            val failure = if (cancelled) null else audio.open()
-            if (failure != null || cancelled) {
-                audio.close()
+            try {
+                val result = capture.read(openSource()) { listener.onStage(gen, "listening") } ?: return
+                val failure = result.openFailure
                 if (failure != null) fail(failure.first, failure.second)
-                return
+                else if (result.reason == "error") fail("engineFailure", "audio-read")
+                else reviewer.execute { transcribe(result) }
+            } catch (t: Throwable) {
+                fail("engineFailure", "collect:${t.javaClass.simpleName}")
             }
-            source = audio
-            listener.onStage(gen, "listening")
-            Thread({
-                try {
-                    pump(
-                        audio, queue, { capturing },
-                        onRead = {},
-                        onDrop = { dropped++ },
-                        onReadError = { if (capturing) endReason = "error" },
-                    )
-                } finally {
-                    source = null
-                }
-            }, "agro-voz-captura").start()
-            Thread({ collect() }, "agro-voz-turno").start()
         }
 
-        override fun requestStop(reason: String) {
-            if (!capturing) return
-            endReason = reason
-            capturing = false
-            listener.onStage(gen, "processing")
-            source?.close()
-        }
+        override fun requestStop(reason: String) = capture.stop(reason)
 
+        @Synchronized
         override fun cancel() {
             cancelled = true
-            capturing = false
-            source?.close()
-            abortReview()
-            queue.clear()
-        }
-
-        /** Junta el audio del turno; al cerrarse el micrófono lo manda a transcribir. */
-        private fun collect() {
-            val maxSamples = (maxMs * SAMPLE_RATE / 1000).toInt()
-            // Un bloque de margen: así nunca se desplaza el principio.
-            val buffer = PcmBuffer(maxSamples + CHUNK_SAMPLES)
-            var samples = 0
-            try {
-                while (true) {
-                    val chunk = queue.poll(200, TimeUnit.MILLISECONDS)
-                    if (cancelled) return
-                    if (chunk == null) continue
-                    if (chunk === END) break
-                    if (samples < maxSamples) {
-                        buffer.append(chunk)
-                        samples += chunk.size
-                    }
-                    if (capturing && samples >= maxSamples) requestStop("maxDuration")
-                }
-                if (cancelled) return
-                val pcm = buffer.take()
-                reviewer.execute { transcribe(pcm) }
-            } catch (t: Throwable) {
-                finish(this)
-                if (!cancelled) {
-                    listener.onError(gen, "engineFailure", "collect:${t.javaClass.simpleName}")
-                    listener.onEnded(gen, "error")
-                }
-            }
+            capture.cancel()
+            if (reviewToken === inferenceToken) abortReview()
         }
 
         /** Hilo de revisión: una inferencia a la vez en el proceso. */
-        private fun transcribe(pcm: ShortArray) {
+        private fun transcribe(result: WholeTurnCapture.Result) {
             if (cancelled) return
-            val audioMs = pcm.size * 1000L / SAMPLE_RATE
-            val stats = PcmStats.of(pcm).toMutableMap().apply {
-                put("audioMs", audioMs)
-                put("closedBy", endReason)
-                put("droppedMs", dropped * 100)
+            val pcm = result.pcm
+            val stats = (if (result.size == 0) mapOf("audioMs" to 0L)
+                else PcmStats.of(pcm, length = result.size)).toMutableMap().apply {
+                put("closedBy", result.reason)
+                put("droppedMs", 0)
                 put("variant", variant ?: models.whisperVariant)
                 put("beamSize", beamSize)
+                put("threads", threadsInUse)
             }
             val wanted = variant ?: models.whisperVariant
             val wasLoaded = whisper != 0L && whisperVariant == wanted
+            val prepStart = SystemClock.elapsedRealtimeNanos()
+            val window = WholeTurnAudio.select(pcm, result.size)
+            val samples = window?.floatSamples(pcm)
+            stats["preprocessUs"] = (SystemClock.elapsedRealtimeNanos() - prepStart) / 1000
+            stats["processedAudioMs"] = (window?.size ?: 0) * 1000L / SAMPLE_RATE
+            if (samples == null) {
+                stats["loadMs"] = preloadMs
+                stats["model"] = models.whisperNameOf(whisperVariant)
+                deliver("", 0L, "noSignal", stats, "noSignal")
+                return
+            }
             val loadStart = SystemClock.elapsedRealtime()
             val ready = ensureWhisper(variant)
             val loadMs = preloadMs + if (wasLoaded) 0L else SystemClock.elapsedRealtime() - loadStart
@@ -1010,26 +1002,22 @@ class LocalVoiceEngine(
             if (!ready) {
                 val detail = whisperFailure ?: WhisperNative.loadFailure ?: "review-unavailable"
                 stats["detail"] = detail
-                finish(this)
-                listener.onTurnText(gen, null, 0L, "unavailable", stats)
-                listener.onError(gen, "recognizerUnavailable", detail)
-                listener.onEnded(gen, "error")
+                synchronized(this) {
+                    if (cancelled) return
+                    listener.onTurnText(gen, null, 0L, "unavailable", stats)
+                    fail("recognizerUnavailable", detail)
+                }
                 return
             }
             stats["model"] = models.whisperNameOf(whisperVariant)
-            if (pcm.isEmpty()) {
-                finish(this)
-                listener.onTurnText(gen, "", 0L, "ok", stats)
-                listener.onEnded(gen, endReason)
-                return
-            }
-            val samples = FloatArray(pcm.size) { pcm[it] / 32768f }
             val aborted = AtomicBoolean(false)
-            val token = Any()
-            reviewToken = token
+            synchronized(this) {
+                if (cancelled) return
+                reviewToken = inferenceToken
+            }
             val guard = watchdog.schedule(
                 {
-                    if (reviewToken === token) {
+                    if (reviewToken === inferenceToken) {
                         aborted.set(true)
                         WhisperNative.abort()
                     }
@@ -1041,9 +1029,9 @@ class LocalVoiceEngine(
             val started = SystemClock.elapsedRealtime()
             val text = try {
                 if (beamSize > 1) {
-                    WhisperNative.transcribeWith(whisper, samples, hints, threads(), noSpeech, beamSize)
+                    WhisperNative.transcribeWith(whisper, samples, hints, threadsInUse, noSpeech, beamSize)
                 } else {
-                    WhisperNative.transcribe(whisper, samples, hints, threads(), noSpeech)
+                    WhisperNative.transcribe(whisper, samples, hints, threadsInUse, noSpeech)
                 }
             } catch (_: Throwable) {
                 null
@@ -1052,7 +1040,6 @@ class LocalVoiceEngine(
                 guard.cancel(false)
             }
             val took = SystemClock.elapsedRealtime() - started
-            if (cancelled) return
             val outcome = when {
                 text != null -> "ok"
                 aborted.get() -> "aborted"
@@ -1060,15 +1047,21 @@ class LocalVoiceEngine(
             }
             stats["inferenceMs"] = took
             stats["noSpeech"] = noSpeech[0].toDouble()
-            // El turno queda libre ANTES de avisar, como en el modo por frases.
-            finish(this)
-            listener.onTurnText(gen, text?.trim(), took, outcome, stats)
-            listener.onEnded(gen, endReason)
+            deliver(text?.trim(), took, outcome, stats, result.reason)
         }
 
-        private fun fail(code: String, detail: String) {
-            finish(this)
+        @Synchronized
+        private fun deliver(text: String?, ms: Long, outcome: String, stats: Map<String, Any?>, reason: String) {
             if (cancelled) return
+            finish(this)
+            listener.onTurnText(gen, text, ms, outcome, stats)
+            listener.onEnded(gen, reason)
+        }
+
+        @Synchronized
+        private fun fail(code: String, detail: String) {
+            if (cancelled) return
+            finish(this)
             listener.onError(gen, code, detail)
             listener.onEnded(gen, "error")
         }
@@ -1088,14 +1081,14 @@ class LocalVoiceEngine(
         private const val VOICE_MARGIN_DB = 12.0
         private const val CLIP_LEVEL = 32_700
 
-        fun of(pcm: ShortArray, rate: Int = SAMPLE_RATE): Map<String, Any?> {
-            val n = pcm.size
+        fun of(pcm: ShortArray, rate: Int = SAMPLE_RATE, length: Int = pcm.size): Map<String, Any?> {
+            val n = length
             if (n == 0) return mapOf("audioMs" to 0L)
             var peak = 0
             var clipped = 0
             var sumSq = 0.0
-            for (s in pcm) {
-                val a = abs(s.toInt())
+            for (i in 0 until n) {
+                val a = abs(pcm[i].toInt())
                 if (a > peak) peak = a
                 if (a >= CLIP_LEVEL) clipped++
                 sumSq += a.toDouble() * a

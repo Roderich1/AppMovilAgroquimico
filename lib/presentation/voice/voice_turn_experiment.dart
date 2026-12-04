@@ -133,6 +133,7 @@ String describeTurnMetric(SingleTranscriberTurnMetric m) {
   String s(int ms) => (ms / 1000).toStringAsFixed(1).replaceAll('.', ',');
   final result = switch (m.outcome) {
     'ok' => m.hadText ? 'texto' : 'sin texto',
+    'noSignal' => 'sin señal',
     'aborted' => 'tope agotado',
     'unavailable' => 'modelo no disponible',
     _ => 'error',
@@ -142,7 +143,11 @@ String describeTurnMetric(SingleTranscriberTurnMetric m) {
     'error' => ' · micrófono con error',
     _ => '',
   };
+  final processed = m.processedAudioMs;
+  final prepUs = m.preprocessUs;
   return 'Turno ${m.turn} · ${m.variant} · $result · audio ${s(m.audioMs)} s '
       '(habla ${s(m.speechMs)} s) · carga ${m.loadMs} ms · '
+      '${processed == null ? '' : 'procesado ${s(processed)} s · '}'
+      '${prepUs == null ? '' : 'preparación $prepUs µs · '}'
       'transcripción ${m.inferenceMs} ms$close';
 }

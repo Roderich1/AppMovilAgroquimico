@@ -72,6 +72,9 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
 
   /// Caracteres máximos de la pista del turno entero.
   static const maxHintChars = 400;
+  static const _diagnosticThreads = int.fromEnvironment(
+    'AGRO_VOICE_DIAG_THREADS',
+  );
 
   /// Decodificación del próximo turno: la fijada al crear el puerto (pruebas)
   /// o la de [VoiceExperiment.turnDecoding].
@@ -200,6 +203,10 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
           maxChars: maxHintChars,
         ),
         'beamSize': decoding.beamSize,
+        if (voiceDiagnosticsBuild &&
+            _diagnosticThreads >= 1 &&
+            _diagnosticThreads <= 4)
+          'wholeThreads': _diagnosticThreads,
         'review': false,
         'turnMaxMs': maxCapture.inMilliseconds,
         'turnTimeoutMs': transcriptionTimeout.inMilliseconds,
@@ -336,8 +343,8 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
           case 'aborted':
             _emit(const TranscriptionTimeout());
             _closeTurn(TranscriptionEndReason.timeout);
-          case 'unavailable':
-            // El motor manda a continuación su `error` con el código.
+          case 'unavailable' || 'noSignal':
+            // El motor manda después el error o el cierre sin coincidencia.
             break;
           default:
             _failTurn(TranscriptionErrorCode.engineFailure, 'turn-transcribe');
@@ -349,6 +356,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
       case 'ended':
         final reason = switch (map['reason']) {
           'error' => TranscriptionEndReason.error,
+          'noSignal' => TranscriptionEndReason.noMatch,
           // Se alcanzó el audio máximo del turno: lo oído ya se entregó.
           'maxDuration' || 'timeout' => TranscriptionEndReason.timeout,
           _ when _deadlineHit => TranscriptionEndReason.timeout,
@@ -380,6 +388,9 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
       speechDbfs: (info['speechRmsDbfs'] as num?)?.round(),
       loadMs: asInt(info['loadMs']),
       inferenceMs: asInt(info['inferenceMs']),
+      processedAudioMs: (info['processedAudioMs'] as num?)?.round(),
+      preprocessUs: (info['preprocessUs'] as num?)?.round(),
+      threads: (info['threads'] as num?)?.round(),
       closedBy: info['closedBy'] as String? ?? '-',
       beamSize: (info['beamSize'] as num?)?.round() ?? 1,
       leadingQuietMs: _quiet(info['leadingQuietMs']),
