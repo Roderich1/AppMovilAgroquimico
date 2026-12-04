@@ -446,7 +446,17 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
   ProposedValue? _price(VoicePurchaseLine line, CatalogUnit? unit) {
     final f = line.price;
     final p = f.value;
-    if (p == null) return null;
+    if (p == null) {
+      if (f.status != FieldStatus.ambiguous &&
+          f.status != FieldStatus.invalid) {
+        return null;
+      }
+      return ProposedValue(
+        null,
+        display: f.heard ?? '',
+        review: VoiceReview(f.message ?? 'Revisa el precio.'),
+      );
+    }
     final currency = line.currency.value;
     final amount = amountText(p.minorPerUnit, currency);
     final unitName = unit == null
@@ -489,6 +499,12 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
                 'cantidad: escriba el precio por unidad.',
           )
         : ReviewOption('Total de la línea', scaled ~/ base);
+    final perUnit = unit == CatalogUnit.liter
+        ? 'por litro'
+        : unit == CatalogUnit.kilogram
+        ? 'por kilo'
+        : 'por unidad';
+    final question = '¿El importe corresponde al total o al precio $perUnit?';
     return ProposedValue(
       null,
       display: amount,
@@ -497,9 +513,9 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
             ? 'Se dijo un importe total: ${amountText(p.minorPerUnit, currency)}. '
                   'Elija «Total de la línea» para calcular el precio por '
                   'unidad, o escriba el precio por unidad.'
-            : f.message ??
-                  'No se dijo si $amount es el precio por $unitName o el total '
-                      'de la línea.',
+            : f.message == null || f.message == unitNotSaidMessage
+            ? question
+            : f.message!,
         options: [
           if (!p.total) ReviewOption('Por $unitName', p.minorPerUnit),
           total,

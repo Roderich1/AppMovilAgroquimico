@@ -225,7 +225,13 @@ final class VoiceExperiment {
   /// Decodificación del turno entero. Desde el 2026-11-10, haz de 5 a
   /// temperatura 0 y sin reintentos; la anterior ([WholeTurnDecoding.greedy])
   /// queda para volver atrás.
-  WholeTurnDecoding turnDecoding = defaultTurnDecoding;
+  WholeTurnDecoding turnDecoding = voiceDiagnosticsBuild
+      ? switch (const int.fromEnvironment('AGRO_VOICE_DIAG_BEAM')) {
+          1 => WholeTurnDecoding.greedy,
+          3 => WholeTurnDecoding.beam3,
+          _ => defaultTurnDecoding,
+        }
+      : defaultTurnDecoding;
 
   static const defaultTurnDecoding = WholeTurnDecoding.beam5;
 
@@ -257,10 +263,13 @@ final class VoiceExperiment {
 }
 
 /// Cómo decodifica Whisper el turno entero. Idioma `es`, sin traducción,
-/// temperatura 0 y sin reintentos en las dos; sólo cambia el ancho del haz.
+/// temperatura 0 y sin reintentos; sólo cambia el ancho del haz.
 enum WholeTurnDecoding {
   /// Voraz: lo que se usó hasta el 2026-11-10 (y la revisión por frases).
   greedy(1, 'voraz'),
+
+  /// Comparación en una compilación de diagnóstico.
+  beam3(3, 'haz3'),
 
   /// Búsqueda en haz de ancho 5.
   beam5(5, 'haz5');

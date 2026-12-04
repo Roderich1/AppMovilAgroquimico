@@ -376,7 +376,7 @@ class LocalVoiceEngine(
                 if (whole.cancelled) return@execute
                 // El modelo se carga mientras se habla: «Terminar» no espera
                 // la carga entera. Vosk no se carga ni se usa en este modo.
-                reviewer.execute { ensureWhisper(variant) }
+                reviewer.execute { whole.preloadModel() }
                 whole.begin()
             }
             return
@@ -906,6 +906,16 @@ class LocalVoiceEngine(
         @Volatile private var source: PcmSource? = null
         @Volatile private var dropped = 0
         private val queue = ArrayBlockingQueue<ShortArray>(QUEUE_CHUNKS)
+        private var preloadMs = 0L // Sólo accede el hilo reviewer.
+
+        fun preloadModel() {
+            if (cancelled) return
+            val wanted = variant ?: models.whisperVariant
+            if (whisper != 0L && whisperVariant == wanted) return
+            val start = SystemClock.elapsedRealtime()
+            ensureWhisper(variant)
+            preloadMs = SystemClock.elapsedRealtime() - start
+        }
 
         fun begin() {
             if (cancelled) return
@@ -994,7 +1004,7 @@ class LocalVoiceEngine(
             val wasLoaded = whisper != 0L && whisperVariant == wanted
             val loadStart = SystemClock.elapsedRealtime()
             val ready = ensureWhisper(variant)
-            val loadMs = if (wasLoaded) 0L else SystemClock.elapsedRealtime() - loadStart
+            val loadMs = preloadMs + if (wasLoaded) 0L else SystemClock.elapsedRealtime() - loadStart
             stats["loadMs"] = loadMs
             if (cancelled) return
             if (!ready) {

@@ -25,7 +25,22 @@ PurchaseInterpretation interpretPurchase(
   VoiceCatalog catalog,
 ) {
   final words = _purchaseWords(text, catalog.products);
-  final intent = classifyIntent(words);
+  final leadingTotal = _leadingTotal(words);
+  final startsWithPayment =
+      words.isNotEmpty && _pastPayment.contains(words.first);
+  // «Pagué … en total por dos litros de …» puede describir una compra.
+  // La excepción se limita a un total explícito y un producto identificable.
+  final purchaseWithPayment = startsWithPayment && leadingTotal != null
+      ? _scan(words, catalog.products, leadingTotal: leadingTotal)
+      : null;
+  final hasProduct =
+      purchaseWithPayment?.lines.any(
+        (line) =>
+            _resolveProduct(line.productHeard, catalog.products).state !=
+            ResolutionState.missing,
+      ) ??
+      false;
+  final intent = classifyIntent(hasProduct ? words.sublist(1) : words);
   if (intent != VoiceIntent.purchase && intent != VoiceIntent.none) {
     return PurchaseInterpretation(
       draft: current,
@@ -109,17 +124,14 @@ PurchaseInterpretation interpretPurchase(
     outcome += o;
   }
 
-  final heard = _scan(words, catalog.products);
+  final heard =
+      purchaseWithPayment ??
+      _scan(words, catalog.products, leadingTotal: leadingTotal);
   final added = <int>{};
   final notices = <String>[];
   final traced = <String>[];
   for (final line in heard.lines) {
-    final product = line.productHeard.isEmpty
-        ? awaitingProduct
-        : entryField(
-            _resolveProduct(line.productHeard, catalog.products),
-            'producto',
-          );
+    final product = _lineProduct(line, catalog.products);
     final heardUnit = line.priceUnitHeard;
     final productUnit = product.value?.unit;
     if (heardUnit != null &&
@@ -248,5 +260,31 @@ PurchaseInterpretation interpretPurchase(
           ? 'sin-linea'
           : 'sin-cambios',
     ),
+  );
+}
+
+DraftField<CatalogEntry> _lineProduct(
+  _HeardLine line,
+  List<CatalogEntry> products,
+) {
+  if (line.productHeard.isEmpty) return awaitingProduct;
+  final primary = _resolveProduct(line.productHeard, products);
+  final other = line.otherProductHeard;
+  if (other == null) return entryField(primary, 'producto');
+  final secondary = _resolveProduct(other, products);
+  if (canonicalName(line.productHeard) == canonicalName(other) ||
+      (primary.entry != null && primary.entry == secondary.entry)) {
+    return entryField(primary, 'producto');
+  }
+  return DraftField.ambiguous(
+    candidates: {
+      if (primary.entry case final entry?) entry,
+      ...primary.candidates,
+      if (secondary.entry case final entry?) entry,
+      ...secondary.candidates,
+    }.toList(),
+    heard: '$other · ${line.productHeard}',
+    message:
+        'Selecciona el producto. Se oyeron dos nombres para esta cantidad.',
   );
 }

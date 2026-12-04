@@ -238,6 +238,27 @@ void main() {
     expect(allocations, hasLength(1));
   });
 
+  testWidgets(
+    'un total contradictorio mantiene los campos y muestra la revisión',
+    (tester) async {
+      final w = await open(tester, 'u-producto-total', [
+        const FakeTurn(
+          segment:
+              'Compré Glifosato, dos litros a doce bolivianos por litro '
+              'por un total de veinticinco bolivianos',
+          endsOnStop: true,
+        ),
+      ]);
+      await tapKey(tester, 'compra-completar-voz');
+      await dictate(tester);
+      expect(await picked(tester, 'Producto'), 'Glifosato');
+      expect(await text(tester, 'Cantidad comprada'), '2');
+      expect(await text(tester, 'Precio por L'), '');
+      expect(find.textContaining('dos importes que no cuadran'), findsWidgets);
+      expect(await count(tester, w.database, 'purchases'), 0);
+    },
+  );
+
   testWidgets('mixto: el producto elegido a mano y cantidad y precio '
       'dictados (nombrando el producto) completan la misma línea, sin otra', (
     tester,

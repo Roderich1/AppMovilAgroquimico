@@ -101,12 +101,19 @@ abstract interface class VoiceFormTarget<S> {
 }
 
 class VoiceFormDictation<S> extends ChangeNotifier {
-  VoiceFormDictation({required this.session, required this.target}) {
+  VoiceFormDictation({
+    required this.session,
+    required this.target,
+    this.measureTimings = false,
+  }) {
     session.addListener(_onSession);
   }
 
   final VoiceSessionController session;
   final VoiceFormTarget<S> target;
+  final bool measureTimings;
+  Stopwatch? _sinceFinish;
+  int _interpretationUs = 0;
 
   VoiceFormPhase _phase = VoiceFormPhase.ready;
   VoiceFormPhase get phase => _phase;
@@ -216,6 +223,8 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     _shadow = shadow;
     _consumed = session.snapshot.committedText;
     _text.clear();
+    _interpretationUs = 0;
+    _sinceFinish = null;
     _setPhase(VoiceFormPhase.opening);
     await session.startListening();
   }
@@ -223,6 +232,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
   /// «Terminar»: deja de grabar; el resultado llega al procesar.
   Future<void> finish() async {
     if (!_dictating) return;
+    if (measureTimings) _sinceFinish ??= Stopwatch()..start();
     await session.stopListening();
   }
 
@@ -245,6 +255,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     _before = null;
     _shadow = null;
     _text.clear();
+    _sinceFinish = null;
     _setPhase(VoiceFormPhase.ready, message: message, error: error);
   }
 
@@ -280,7 +291,9 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     }
     final fresh = committed.substring(_consumed.length).trim();
     if (fresh.isNotEmpty && _shadow != null) {
+      final clock = measureTimings ? (Stopwatch()..start()) : null;
       _shadow = target.interpret(_shadow as S, fresh, s);
+      if (clock != null) _interpretationUs += clock.elapsedMicroseconds;
       if (_text.isNotEmpty) _text.write(' ');
       _text.write(fresh);
     }
@@ -335,6 +348,8 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     final shadow = _shadow;
     final before = _before;
     final text = _text.toString();
+    final sinceFinish = _sinceFinish;
+    _sinceFinish = null;
     _dictating = false;
     _before = null;
     _shadow = null;
@@ -403,6 +418,17 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       message: _summary(plan),
       notices: plan.notices,
     );
+    if (measureTimings) {
+      final interpretationUs = _interpretationUs;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_disposed) return;
+        final elapsed = sinceFinish?.elapsedMilliseconds;
+        debugPrint(
+          'voz compra: interpretacion_us=$interpretationUs '
+          'fin_a_campos_ms=${plan.changesNothing ? '-' : elapsed ?? '-'}',
+        );
+      });
+    }
   }
 
   String _summary(MergePlan plan) {

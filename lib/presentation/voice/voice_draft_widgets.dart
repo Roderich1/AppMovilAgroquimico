@@ -63,11 +63,9 @@ List<String> voiceDomainContextHints(VoiceCatalog catalog) {
 /// Pista del **turno entero** de la compra (F09, 2026-11-10): vocabulario
 /// breve y pertinente, en este orden:
 ///
-/// 1. los productos del catálogo de **esta** cuenta (sólo nombres);
-/// 2. las unidades de esos productos (litro / kilo);
-/// 3. las monedas que la app admite (bolivianos, dólares);
-/// 4. expresiones de precio unitario y total («por litro», «el litro», «en
-///    total», «por un total de»).
+/// El adaptador recorta la pista a 400 caracteres. Las monedas, unidades y
+/// expresiones de precio van antes de los nombres para caber incluso con un
+/// catálogo largo.
 ///
 /// Sin cantidades, precios, frases de casos, proveedores, personas, chacos
 /// ni nada de un dictado anterior. Cada producto aparece una vez: la pista
@@ -80,15 +78,15 @@ List<String> voicePurchaseTurnHints(VoiceCatalog catalog) {
   final seen = <String>{};
   return [
     for (final term in [
-      for (final p in catalog.products) p.name,
-      if (hasLiter) ...['litro', 'litros'],
-      if (hasKilo) ...['kilo', 'kilos'],
       'bolivianos',
       'dólares',
+      if (hasLiter) ...['litro', 'litros'],
+      if (hasKilo) ...['kilo', 'kilos'],
       if (hasLiter) ...['por litro', 'el litro'],
       if (hasKilo) ...['por kilo', 'el kilo'],
       'en total',
       'por un total de',
+      for (final p in catalog.products) p.name,
     ])
       if (term.trim().isNotEmpty && seen.add(term.trim().toLowerCase()))
         term.trim(),
