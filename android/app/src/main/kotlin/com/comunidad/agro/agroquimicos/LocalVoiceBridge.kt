@@ -49,11 +49,11 @@ class LocalVoiceBridge(
         val turnMaxMs: Long,
         val turnTimeoutMs: Long,
         val beamSize: Int,
-        val wholeThreads: Int?,
+        val wholeProfile: WholeTurnProfile,
     ) {
         fun startOn(engine: LocalVoiceEngine) = engine.start(
             gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
-            beamSize, wholeThreads,
+            beamSize, wholeProfile = wholeProfile,
         )
     }
 
@@ -104,10 +104,17 @@ class LocalVoiceBridge(
                     ?: LocalVoiceEngine.DEFAULT_TURN_TIMEOUT_MS
                 // Ancho del haz del turno entero (F09, 2026-11-10); 1 = voraz.
                 val beamSize = call.argument<Number>("beamSize")?.toInt() ?: 1
-                val wholeThreads = call.argument<Number>("wholeThreads")?.toInt()
+                val wholeProfile = WholeTurnProfile(
+                    requestedThreads = call.argument<Number>("wholeThreads")?.toInt() ?: 4,
+                    previewIntervalMs = call.argument<Number>("previewIntervalMs")?.toLong() ?: 0L,
+                    vad = call.argument<Boolean>("wholeVad") == true,
+                    vulkan = call.argument<Boolean>("wholeVulkan") == true,
+                    catalogHints = call.argument<Boolean>("wholeCatalogHints") == true,
+                    collectResources = call.argument<Boolean>("wholeCollectResources") == true,
+                )
                 val pending = PendingStart(
                     gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
-                    beamSize, wholeThreads,
+                    beamSize, wholeProfile,
                 )
                 if (hasMicPermission()) {
                     pending.startOn(engine)

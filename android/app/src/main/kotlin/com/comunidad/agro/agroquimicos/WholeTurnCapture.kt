@@ -32,7 +32,11 @@ internal class WholeTurnCapture(
     }
 
     /** Acepta la lectura en curso después de «Terminar». Cancelar invalida todo el turno. */
-    fun read(audio: LocalVoiceEngine.PcmSource, onListening: () -> Unit): Result? {
+    fun read(
+        audio: LocalVoiceEngine.PcmSource,
+        onSamples: ((ShortArray, Int) -> Unit)? = null,
+        onListening: () -> Unit,
+    ): Result? {
         val pcm = ShortArray(capacity)
         var size = 0
         try {
@@ -52,6 +56,7 @@ internal class WholeTurnCapture(
                     break
                 }
                 size += count
+                if (count > 0) onSamples?.invoke(pcm, size)
             }
             stop(if (size == capacity) "maxDuration" else "stoppedByUser")
             val reason = end ?: "stoppedByUser"

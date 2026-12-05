@@ -238,6 +238,17 @@ class LocalVoiceEngine(
 
     private var vosk: Model? = null
     @Volatile private var whisper: Long = 0L
+    @Volatile private var whisperBackend = "cpu"
+    private var vadContext = 0L
+    private val backendPrefs = context.getSharedPreferences("voice_backend", Context.MODE_PRIVATE)
+    private val vulkanGuard = WhisperVulkanGuard(
+        read = { backendPrefs.getString("vulkan_52a939a", null) },
+        write = { backendPrefs.edit().putString("vulkan_52a939a", it).commit() },
+    )
+    private val vulkanCompiled by lazy {
+        WhisperNative.available && runCatching { WhisperNative.vulkanCompiled() }.getOrDefault(false)
+    }
+    private val power = context.getSystemService(android.os.PowerManager::class.java)
     @Volatile private var whisperFailure: String? = null
 
     /** Variante de Whisper cargada en [whisper] (`base`, `small`; `null` = la principal sin declarar). */
@@ -280,6 +291,10 @@ class LocalVoiceEngine(
             "reviewModels" to models.whisperVariants.associateWith { models.whisperNameOf(it) },
             "reviewNativeLib" to WhisperNative.loadFailure,
             "reviewDetail" to whisperFailure,
+            "vadPresent" to models.vadPresent,
+            "vulkanCompiled" to vulkanCompiled,
+            "vulkanDisabled" to vulkanGuard.disabled,
+            "processors" to availableProcessors(),
             "totalMemBytes" to memory?.totalMem?.takeIf { it > 0 },
             "lowRamDevice" to lowRam,
         )
@@ -323,11 +338,11 @@ class LocalVoiceEngine(
      * de la revisión). Hay **una sola** variante en memoria: pedir otra suelta
      * la cargada antes de cargar la nueva. Sólo lo llama el hilo de revisión.
      */
-    private fun ensureWhisper(variant: String? = null): Boolean {
+    private fun ensureWhisper(variant: String? = null, backend: String = "cpu"): Boolean {
         val wanted = variant ?: models.whisperVariant
-        if (whisper != 0L && whisperVariant == wanted) return true
+        if (whisper != 0L && whisperVariant == wanted && whisperBackend == backend) return true
         if (!WhisperNative.available) return false
-        if (whisperFailure != null && whisperFailedVariant == wanted) return false
+        if (backend == "cpu" && whisperFailure != null && whisperFailedVariant == wanted) return false
         return try {
             val file = models.whisperOrNull(wanted) ?: run {
                 whisperFailure = "review-model-missing"
@@ -340,22 +355,31 @@ class LocalVoiceEngine(
                 whisperVariant = null
             }
             val started = SystemClock.elapsedRealtime()
-            whisper = WhisperNative.init(file.absolutePath)
+            whisper = if (backend == "vulkan") WhisperNative.initVulkan(file.absolutePath)
+                else WhisperNative.init(file.absolutePath)
+            if (backend == "vulkan" && whisper != 0L && !WhisperNative.isVulkan(whisper)) {
+                WhisperNative.free(whisper)
+                whisper = 0L
+            }
+            if (backend == "vulkan" && whisper == 0L) return false
             if (whisper == 0L) {
                 whisperFailure = "review-model-load"
                 whisperFailedVariant = wanted
             } else {
                 whisperVariant = wanted
+                whisperBackend = backend
                 whisperFailure = null
                 whisperFailedVariant = null
             }
             Log.i(TAG, "modelo de revisión ${wanted ?: "principal"} cargado en ${SystemClock.elapsedRealtime() - started} ms")
             whisper != 0L
         } catch (e: LocalVoiceModels.ModelException) {
+            if (backend == "vulkan") return false
             whisperFailure = e.code
             whisperFailedVariant = wanted
             false
         } catch (t: Throwable) {
+            if (backend == "vulkan") return false
             whisperFailure = "review-${t.javaClass.simpleName}"
             whisperFailedVariant = wanted
             false
@@ -388,6 +412,7 @@ class LocalVoiceEngine(
         /** Ancho del haz del turno entero: 1 = voraz (como antes). */
         beamSize: Int = 1,
         wholeThreads: Int? = null,
+        wholeProfile: WholeTurnProfile? = null,
     ) {
         if (turn != null) {
             listener.onError(gen, "busy", "turn-already-open")
@@ -399,7 +424,7 @@ class LocalVoiceEngine(
                 turnMaxMs.coerceIn(MIN_TURN_MAX_MS, MAX_TURN_MAX_MS),
                 turnTimeoutMs.coerceIn(MIN_REVIEW_TIMEOUT_MS, MAX_TURN_TIMEOUT_MS),
                 beamSize.coerceIn(1, MAX_BEAM_SIZE),
-                (wholeThreads ?: threads()).coerceIn(1, threads()),
+                wholeProfile ?: WholeTurnProfile(requestedThreads = wholeThreads ?: 4),
             )
             turn = whole
             control.execute {
@@ -467,6 +492,8 @@ class LocalVoiceEngine(
             if (whisper != 0L) WhisperNative.free(whisper)
             whisper = 0L
             whisperVariant = null
+            if (vadContext != 0L) WhisperNative.freeVad(vadContext)
+            vadContext = 0L
         }
     }
 
@@ -481,6 +508,8 @@ class LocalVoiceEngine(
             if (whisper != 0L) WhisperNative.free(whisper)
             whisper = 0L
             whisperVariant = null
+            if (vadContext != 0L) WhisperNative.freeVad(vadContext)
+            vadContext = 0L
         }
     }
 
@@ -916,9 +945,9 @@ class LocalVoiceEngine(
      *
      * Todo el audio del turno se guarda **en memoria** (tope [maxMs]; al
      * llegar se termina solo, sin perder lo oído) y, al terminar, se
-     * transcribe de una vez con la variante [variant] de Whisper. Vosk no
-     * interviene: no segmenta, no produce parciales y no decide si Whisper
-     * corre. Cancelar descarta el audio y aborta la inferencia: ningún texto
+     * transcribe de una vez con la variante [variant] de Whisper. La vista
+     * previa experimental comparte el contexto en el mismo hilo.
+     * Cancelar descarta el audio y aborta la inferencia: ningún texto
      * de un turno cancelado sale de aquí. El audio se suelta al terminar.
      */
     private inner class WholeTurn(
@@ -928,33 +957,108 @@ class LocalVoiceEngine(
         val maxMs: Long,
         val timeoutMs: Long,
         val beamSize: Int,
-        val threadsInUse: Int,
+        val profile: WholeTurnProfile,
     ) : ActiveTurn {
         @Volatile override var cancelled = false
+        private val capturedAt = SystemClock.elapsedRealtime()
+        private val processors = availableProcessors()
+        private val threadsInUse = profile.effectiveThreads(processors)
+        private var firstPreviewMs: Long? = null
+        private var fallback: String? = null
+        private var modelLoadMs = 0L
+        private var closeAtMs = 0L
+        private val finalJob = WhisperJob()
+        private val preview = profile.interval.takeIf { it > 0 }?.let { interval ->
+            WholeTurnPreview(reviewer, (SAMPLE_RATE * interval / 1000).toInt(), ::decodePreview) { text ->
+                if (!cancelled) {
+                    if (firstPreviewMs == null) firstPreviewMs = SystemClock.elapsedRealtime() - capturedAt
+                    listener.onPartial(gen, text, 0)
+                }
+            }
+        }
         private val capture = WholeTurnCapture(
             (maxMs * SAMPLE_RATE / 1000).toInt(), CHUNK_SAMPLES,
-        ) { listener.onStage(gen, "processing") }
-        private val inferenceToken = Any()
-        private var preloadMs = 0L // Sólo accede el hilo reviewer.
+        ) {
+            closeAtMs = SystemClock.elapsedRealtime()
+            preview?.close()
+            listener.onStage(gen, "processing")
+        }
 
         fun preloadModel() {
-            if (cancelled) return
+            if (!cancelled) ensureWholeModel()
+        }
+
+        /** Se decide y reutiliza en reviewer, también durante el reintento. */
+        private fun ensureWholeModel(): Boolean {
             val wanted = variant ?: models.whisperVariant
-            if (whisper != 0L && whisperVariant == wanted) return
-            val start = SystemClock.elapsedRealtime()
-            ensureWhisper(variant)
-            preloadMs = SystemClock.elapsedRealtime() - start
+            var target = if (profile.vulkan && fallback == null) "vulkan" else "cpu"
+            if (target == "vulkan" && (!vulkanCompiled || vulkanGuard.disabled)) {
+                fallback = if (!vulkanCompiled) "vulkan-not-built" else "vulkan-disabled"
+                target = "cpu"
+            }
+            if (whisper != 0L && whisperVariant == wanted && whisperBackend == target) return true
+            val started = SystemClock.elapsedRealtime()
+            try {
+                if (target == "vulkan") {
+                    if (vulkanGuard.begin()) {
+                        val ready = ensureWhisper(variant, "vulkan")
+                        vulkanGuard.complete(ready)
+                        if (ready) return true
+                        fallback = "vulkan-init"
+                    } else {
+                        fallback = "vulkan-disabled"
+                    }
+                }
+                return ensureWhisper(variant)
+            } finally {
+                modelLoadMs += SystemClock.elapsedRealtime() - started
+            }
+        }
+
+        private fun decode(
+            samples: FloatArray, job: WhisperJob, beam: Int, noSpeech: FloatArray,
+            provisional: Boolean,
+        ): String? {
+            fun invoke() = runCatching {
+                job.run { token ->
+                    WhisperNative.transcribeJob(
+                        whisper, samples, hints, threadsInUse, noSpeech, beam, token,
+                        provisional, profile.catalogHints,
+                    )
+                }
+            }.getOrNull()
+            if (job.cancelled) return null
+            if (whisperBackend != "vulkan") return invoke()
+            if (vulkanGuard.begin()) {
+                val text = invoke()
+                vulkanGuard.complete(text != null || job.cancelled)
+                if (text != null || job.cancelled) return text
+                fallback = "vulkan-inference"
+            } else {
+                fallback = "vulkan-disabled"
+            }
+            return if (!job.cancelled && ensureWholeModel()) invoke() else null
+        }
+
+        private fun decodePreview(pcm: ShortArray, size: Int, job: WhisperJob): String? {
+            if (job.cancelled || cancelled) return null
+            val samples = WholeTurnAudio.select(pcm, size)?.floatSamples(pcm) ?: return null
+            if (job.cancelled || !ensureWholeModel()) return null
+            return decode(samples, job, 1, FloatArray(1), provisional = true)?.trim()
         }
 
         fun begin() {
             if (cancelled) return
             try {
-                val result = capture.read(openSource()) { listener.onStage(gen, "listening") } ?: return
+                val result = capture.read(openSource(), preview?.let { it::offer }) {
+                    listener.onStage(gen, "listening")
+                } ?: return
                 val failure = result.openFailure
                 if (failure != null) fail(failure.first, failure.second)
                 else if (result.reason == "error") fail("engineFailure", "audio-read")
                 else reviewer.execute { transcribe(result) }
             } catch (t: Throwable) {
+                preview?.close()
                 fail("engineFailure", "collect:${t.javaClass.simpleName}")
             }
         }
@@ -964,8 +1068,9 @@ class LocalVoiceEngine(
         @Synchronized
         override fun cancel() {
             cancelled = true
+            preview?.close()
+            finalJob.cancel()
             capture.cancel()
-            if (reviewToken === inferenceToken) abortReview()
         }
 
         /** Hilo de revisión: una inferencia a la vez en el proceso. */
@@ -979,24 +1084,31 @@ class LocalVoiceEngine(
                 put("variant", variant ?: models.whisperVariant)
                 put("beamSize", beamSize)
                 put("threads", threadsInUse)
+                put("threadsRequested", profile.threads)
+                put("processors", processors)
+                put("previewIntervalMs", profile.interval)
+                put("firstPreviewMs", firstPreviewMs)
+                put("previewWaitMs", preview?.waitMs ?: 0L)
+                put("closeToReviewMs", SystemClock.elapsedRealtime() - closeAtMs)
+                put("audioProfile", if (profile.vad) "silero-edges" else "digital-zeros")
+                put("promptProfile", if (profile.catalogHints) "catalog-balanced" else "reference")
+                put("requestedBackend", if (profile.vulkan) "vulkan" else "cpu")
+                put("vulkanCompiled", vulkanCompiled)
             }
-            val wanted = variant ?: models.whisperVariant
-            val wasLoaded = whisper != 0L && whisperVariant == wanted
             val prepStart = SystemClock.elapsedRealtimeNanos()
             val window = WholeTurnAudio.select(pcm, result.size)
-            val samples = window?.floatSamples(pcm)
+            val prepared = window?.floatSamples(pcm)
+            val samples = if (profile.vad && prepared != null) vadTrim(prepared, stats) else prepared
             stats["preprocessUs"] = (SystemClock.elapsedRealtimeNanos() - prepStart) / 1000
-            stats["processedAudioMs"] = (window?.size ?: 0) * 1000L / SAMPLE_RATE
+            stats["processedAudioMs"] = (samples?.size ?: 0) * 1000L / SAMPLE_RATE
             if (samples == null) {
-                stats["loadMs"] = preloadMs
+                stats["loadMs"] = modelLoadMs
                 stats["model"] = models.whisperNameOf(whisperVariant)
                 deliver("", 0L, "noSignal", stats, "noSignal")
                 return
             }
-            val loadStart = SystemClock.elapsedRealtime()
-            val ready = ensureWhisper(variant)
-            val loadMs = preloadMs + if (wasLoaded) 0L else SystemClock.elapsedRealtime() - loadStart
-            stats["loadMs"] = loadMs
+            val ready = ensureWholeModel()
+            stats["loadMs"] = modelLoadMs
             if (cancelled) return
             if (!ready) {
                 val detail = whisperFailure ?: WhisperNative.loadFailure ?: "review-unavailable"
@@ -1010,43 +1122,55 @@ class LocalVoiceEngine(
             }
             stats["model"] = models.whisperNameOf(whisperVariant)
             val aborted = AtomicBoolean(false)
-            synchronized(this) {
-                if (cancelled) return
-                reviewToken = inferenceToken
-            }
             val guard = watchdog.schedule(
                 {
-                    if (reviewToken === inferenceToken) {
-                        aborted.set(true)
-                        WhisperNative.abort()
-                    }
+                    aborted.set(true)
+                    finalJob.cancel()
                 },
                 timeoutMs,
                 TimeUnit.MILLISECONDS,
             )
             val noSpeech = FloatArray(1)
             val started = SystemClock.elapsedRealtime()
+            val loadBefore = modelLoadMs
             val text = try {
-                if (beamSize > 1) {
-                    WhisperNative.transcribeWith(whisper, samples, hints, threadsInUse, noSpeech, beamSize)
-                } else {
-                    WhisperNative.transcribe(whisper, samples, hints, threadsInUse, noSpeech)
-                }
-            } catch (_: Throwable) {
-                null
+                decode(samples, finalJob, beamSize, noSpeech, provisional = false)
             } finally {
-                reviewToken = null
                 guard.cancel(false)
             }
-            val took = SystemClock.elapsedRealtime() - started
+            val took = (SystemClock.elapsedRealtime() - started - (modelLoadMs - loadBefore)).coerceAtLeast(0L)
             val outcome = when {
                 text != null -> "ok"
                 aborted.get() -> "aborted"
                 else -> "error"
             }
             stats["inferenceMs"] = took
+            stats["loadMs"] = modelLoadMs
+            stats["effectiveBackend"] = whisperBackend
+            stats["fallback"] = fallback
+            if (profile.collectResources) {
+                stats["memoryPssKb"] = android.os.Debug.getPss()
+                if (android.os.Build.VERSION.SDK_INT >= 29) stats["thermal"] = power?.currentThermalStatus
+            }
             stats["noSpeech"] = noSpeech[0].toDouble()
             deliver(text?.trim(), took, outcome, stats, result.reason)
+        }
+
+        private fun vadTrim(samples: FloatArray, stats: MutableMap<String, Any?>): FloatArray {
+            val edges = runCatching {
+                if (vadContext == 0L) {
+                    vadContext = models.vadOrNull()?.let { WhisperNative.initVad(it.absolutePath) } ?: 0L
+                }
+                if (vadContext == 0L) null else WhisperNative.vadEdges(vadContext, samples)
+            }.getOrNull()
+            val window = WholeTurnAudio.speechEdges(samples.size, edges)
+            stats["vadOutcome"] = when {
+                vadContext == 0L -> "unavailable"
+                edges == null -> "uncertain"
+                window.size == samples.size -> "kept"
+                else -> "trimmed"
+            }
+            return if (window.size == samples.size) samples else samples.copyOfRange(window.start, window.end)
         }
 
         @Synchronized
@@ -1213,7 +1337,8 @@ class LocalVoiceEngine(
         private const val MAX_TURN_TIMEOUT_MS = 120_000L
         private val END = ShortArray(0)
 
-        private fun threads(): Int = min(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
+        private fun availableProcessors(): Int = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        private fun threads(): Int = min(4, availableProcessors())
 
         private fun textOf(json: String?, field: String): String = try {
             JSONObject(json ?: "").optString(field, "").trim()

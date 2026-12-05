@@ -24,4 +24,14 @@ internal object WholeTurnAudio {
             if (length - endWithMargin >= MIN_TRIM) endWithMargin else length,
         )
     }
+
+    fun speechEdges(length: Int, edges: IntArray?): Window {
+        if (edges == null || edges.size != 2 || edges[0] !in 0 until edges[1] || edges[1] > length) {
+            return Window(0, length)
+        }
+        val margin = LocalVoiceEngine.SAMPLE_RATE / 2
+        val start = (edges[0] - margin).coerceAtLeast(0)
+        val end = (edges[1] + margin).coerceAtMost(length)
+        return Window(if (start >= MIN_TRIM) start else 0, if (length - end >= MIN_TRIM) end else length)
+    }
 }
