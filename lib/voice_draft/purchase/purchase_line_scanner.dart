@@ -176,6 +176,41 @@ _PriceClause? _looseAt(List<String> words, int i) {
   return (clause: clause, body: body);
 }
 
+({String name, int end})? _productAfterPrice(
+  List<String> words,
+  _PriceClause clause,
+  List<CatalogEntry> products,
+) {
+  if (clause.total || clause.kindsContradict) return null;
+  var at = clause.end;
+  while (at < words.length && words[at] == ',') {
+    at++;
+  }
+  final linked = at < words.length && const {'de', 'del'}.contains(words[at]);
+  // Tras una pausa, la preposición enlaza el nombre con la medida anterior.
+  if (!linked && at != clause.end) return null;
+  if (linked) at++;
+  final start = at;
+  while (at < words.length &&
+      !_stop.contains(words[at]) &&
+      !_purchaseVerbs.contains(words[at]) &&
+      !_pastPayment.contains(words[at]) &&
+      !_numberThenCurrency(words, at) &&
+      readMeasureAt(words, at) == null) {
+    if (words[at] == 'y' &&
+        (readMeasureAt(words, at + 1) != null ||
+            _startsProductThenMeasure(words, at + 1, products))) {
+      break;
+    }
+    at++;
+  }
+  if (at == start) return null;
+  final name = words.sublist(start, at).join(' ');
+  return _resolveProduct(name, products).state == ResolutionState.missing
+      ? null
+      : (name: name, end: at);
+}
+
 _Heard _scan(
   List<String> words,
   List<CatalogEntry> products, {
@@ -313,7 +348,17 @@ _Heard _scan(
       }
       clause = _readClause(words, pause, stray: stray, heardFrom: heardFrom);
     }
-    final after = words.sublist(nameStart, nameEnd).join(' ');
+    var after = words.sublist(nameStart, nameEnd).join(' ');
+    ({String name, int end})? productAfterPrice;
+    if (before == null && after.isEmpty && pause < words.length) {
+      if (clause == null && words[pause] == 'en') {
+        clause = _readClause(words, pause, allowEnConnector: true);
+      }
+      if (clause != null && clause.connector) {
+        productAfterPrice = _productAfterPrice(words, clause, products);
+        if (productAfterPrice != null) after = productAfterPrice.name;
+      }
+    }
     final suffixNamesProduct =
         after.isNotEmpty &&
         (nameStart > m.end ||
@@ -343,15 +388,16 @@ _Heard _scan(
     }
     if (clause != null) {
       line.prices.add(clause);
-      final payment = _trailingPaymentTotal(words, clause.end);
-      final next = payment?.clause ?? _followingClause(words, clause.end);
+      final afterPrice = productAfterPrice?.end ?? clause.end;
+      final payment = _trailingPaymentTotal(words, afterPrice);
+      final next = payment?.clause ?? _followingClause(words, afterPrice);
       if (line.prices.length == 1 &&
           next != null &&
           (clause.total || _complete(clause))) {
         line.prices.add(next);
         out.trailingPayment = payment?.start;
       }
-      j = line.prices.last.end;
+      j = line.prices.length == 1 ? afterPrice : line.prices.last.end;
     }
     out.lines.add(line);
     i = j > i ? j : i + 1;

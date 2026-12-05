@@ -278,8 +278,14 @@ const _trailingTime = <List<String>>[
 ];
 
 Resolution _resolveProduct(String heard, List<CatalogEntry> products) {
+  bool hasExact(Resolution result) {
+    if (result.state == ResolutionState.resolved) return true;
+    final key = canonicalName(result.heard);
+    return result.candidates.any((entry) => canonicalName(entry.name) == key);
+  }
+
   final full = resolveName(heard, products);
-  if (full.state == ResolutionState.resolved) return full;
+  if (hasExact(full)) return full;
   final words = heard.split(' ').where((w) => w.isNotEmpty).toList();
   final from = words.length > 1 && _leadingArticles.contains(words.first)
       ? 1
@@ -296,9 +302,14 @@ Resolution _resolveProduct(String heard, List<CatalogEntry> products) {
     if (a == 0 && b == words.length) continue;
     if (b <= a) continue;
     final trimmed = resolveName(words.sublist(a, b).join(' '), products);
-    if (trimmed.state == ResolutionState.resolved) return trimmed;
+    if (hasExact(trimmed)) return trimmed;
   }
-  return full;
+  if (to <= from) return full;
+  return resolveProductPronunciation(
+        words.sublist(from, to).join(' '),
+        products,
+      ) ??
+      full;
 }
 
 bool _sameWords(List<String> a, List<String> b) {

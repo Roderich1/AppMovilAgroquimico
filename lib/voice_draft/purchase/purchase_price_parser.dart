@@ -72,12 +72,15 @@ _PriceClause? _readClause(
   String? stray,
   int? heardFrom,
   bool totalSaidBefore = false,
+  bool allowEnConnector = false,
 }) {
   var k = at;
   var connector = totalSaidBefore;
   var totalLead = totalSaidBefore;
   CatalogUnit? announcedUnit;
-  if (k < words.length && _priceConnectors.contains(words[k])) {
+  if (k < words.length &&
+      (_priceConnectors.contains(words[k]) ||
+          (allowEnConnector && words[k] == 'en'))) {
     connector = true;
     k++;
     final afterTotal = _totalLeadEnd(words, k);

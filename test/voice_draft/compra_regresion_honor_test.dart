@@ -1,4 +1,5 @@
 import 'package:agroquimicos/voice_draft/catalog/voice_catalog.dart';
+import 'package:agroquimicos/domain/models.dart';
 import 'package:agroquimicos/voice_draft/core/draft_field.dart';
 import 'package:agroquimicos/voice_draft/purchase/purchase_interpreter.dart';
 import 'package:agroquimicos/voice_draft/purchase/voice_purchase_draft.dart';
@@ -31,6 +32,126 @@ PurchaseInterpretation hear(String text) =>
     interpretPurchase(text, VoicePurchaseDraft.start(catalog), catalog);
 
 void main() {
+  for (final phrase in [
+    '3 litros a 18 bolivianos por litro de calcio marino.',
+    'Compa copyright 3 litros a 18 bolivianos por litro. De Calcio Marino.',
+    '3 litros por 18 bolivianos por litro Calcio Marino.',
+    '3 litros en 18 bolivianos por litro del Calcio Marino.',
+  ]) {
+    test('producto al final · $phrase', () {
+      final result = hear(phrase);
+      final line = result.draft.lines.single;
+      expect(line.product.value, calcio);
+      expect(line.product.status, FieldStatus.resolved);
+      expect(line.quantityBase, 3000);
+      expect(line.unitPriceMinor, 1800);
+      expect(line.currency.value, CurrencyCode.bob);
+      expect(result.draft.totalBobMinor, 5400);
+      expect(result.unplacedPrice, isNull);
+    });
+  }
+
+  test('producto final y un segundo producto mantienen precios separados', () {
+    final lines = hear(
+      '3 litros a 18 bolivianos por litro de Calcio Marino '
+      'y medio litro de Potasio Valle a 12 bolivianos por litro.',
+    ).draft.lines;
+    expect(lines.map((line) => line.product.value), [calcio, potasio]);
+    expect(lines.map((line) => line.quantityBase), [3000, 500]);
+    expect(lines.map((line) => line.unitPriceMinor), [1800, 1200]);
+  });
+
+  test('el orden invertido sigue detectando un total contradictorio', () {
+    final line = hear(
+      '3 litros a 18 bolivianos por litro de Calcio Marino, '
+      'por un total de 51 bolivianos.',
+    ).draft.lines.single;
+    expect(line.product.value, calcio);
+    expect(line.quantityBase, 3000);
+    expect(line.price.status, FieldStatus.ambiguous);
+    expect(line.unitPriceMinor, isNull);
+  });
+
+  test('una cláusula de precio sin producto elegible sigue suelta', () {
+    final result = hear(
+      '3 litros a 18 bolivianos por litro de insumo desconocido.',
+    );
+    expect(result.draft.lines, isEmpty);
+    expect(result.unplacedPrice, isNotNull);
+  });
+
+  test('resuelve las dos variantes medidas con el catálogo de Compra', () {
+    final result = hear(
+      '2 kilos de Azufre Nuve 80 a 4 bolivianos por kilo '
+      'y medio litro de Potasio Valla a 12 bolivianos por litro.',
+    );
+    expect(result.draft.lines.map((line) => line.product.value), [
+      azufre,
+      potasio,
+    ]);
+    expect(result.draft.lines.map((line) => line.unitPriceMinor), [400, 1200]);
+    expect(result.draft.totalBobMinor, 1400);
+  });
+
+  test('dos candidatos por encima del umbral quedan por revisar', () {
+    const vallecito = CatalogEntry(
+      id: 5,
+      name: 'Potasio Vallo',
+      unit: CatalogUnit.liter,
+    );
+    final local = catalog.copyWith(products: [...catalog.products, vallecito]);
+    final line = interpretPurchase(
+      '2 litros de Potasio Valla a 12 bolivianos por litro.',
+      VoicePurchaseDraft.start(local),
+      local,
+    ).draft.lines.single;
+    expect(line.product.value, isNull);
+    expect(line.product.status, FieldStatus.ambiguous);
+    expect(line.product.candidates, unorderedEquals([potasio, vallecito]));
+  });
+
+  test('la coincidencia exacta tiene prioridad sobre variantes fonéticas', () {
+    const valla = CatalogEntry(id: 5, name: 'Potasio Valla');
+    expect(
+      resolveProductPronunciation('Potasio Valla', [potasio])?.entry,
+      potasio,
+    );
+    final local = catalog.copyWith(products: [...catalog.products, valla]);
+    final line = interpretPurchase(
+      '2 litros de Potasio Valla a 12 bolivianos por litro.',
+      VoicePurchaseDraft.start(local),
+      local,
+    ).draft.lines.single;
+    expect(line.product.value, valla);
+  });
+
+  test('las variantes fonéticas conservan las cifras y el orden', () {
+    const solution = CatalogEntry(id: 6, name: 'Solución Clara');
+    const talla = CatalogEntry(id: 7, name: 'Talla Verde');
+    const azul = CatalogEntry(id: 8, name: 'Azucena Azul');
+    expect(
+      resolveProductPronunciation('Solusión Clara', [solution])?.entry,
+      solution,
+    );
+    expect(resolveProductPronunciation('Taya Verde', [talla])?.entry, talla);
+    expect(resolveProductPronunciation('Asucena Azul', [azul])?.entry, azul);
+    expect(resolveProductPronunciation('Nuve Azufre 80', [azufre]), isNull);
+    expect(resolveProductPronunciation('Azufre Nuve 81', [azufre]), isNull);
+    expect(resolveProductPronunciation('Azufre Nuve', [azufre]), isNull);
+  });
+
+  for (final product in catalog.products) {
+    test('reconoce el nombre exacto del catálogo · ${product.name}', () {
+      final unit = product.unit == CatalogUnit.liter ? 'litro' : 'kilo';
+      final line = hear(
+        'un $unit de ${product.name} a 12 bolivianos por $unit.',
+      ).draft.lines.single;
+      expect(line.product.value, product);
+      expect(line.quantityBase, 1000);
+      expect(line.unitPriceMinor, 1200);
+    });
+  }
+
   test('coma entre moneda y unidad conserva el precio decimal', () {
     final line = hear(
       'Compré Calcio Marino, 3 litros, a 18,50 bolivianos, el litro.',
