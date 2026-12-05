@@ -101,12 +101,19 @@ abstract interface class VoiceFormTarget<S> {
 }
 
 class VoiceFormDictation<S> extends ChangeNotifier {
-  VoiceFormDictation({required this.session, required this.target}) {
+  VoiceFormDictation({
+    required this.session,
+    required this.target,
+    this.measureTimings = false,
+  }) {
     session.addListener(_onSession);
   }
 
   final VoiceSessionController session;
   final VoiceFormTarget<S> target;
+  final bool measureTimings;
+  Stopwatch? _sinceFinish;
+  int _interpretationUs = 0;
 
   VoiceFormPhase _phase = VoiceFormPhase.ready;
   VoiceFormPhase get phase => _phase;
@@ -216,6 +223,8 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     _shadow = shadow;
     _consumed = session.snapshot.committedText;
     _text.clear();
+    _interpretationUs = 0;
+    _sinceFinish = null;
     _setPhase(VoiceFormPhase.opening);
     await session.startListening();
   }
@@ -223,6 +232,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
   /// «Terminar»: deja de grabar; el resultado llega al procesar.
   Future<void> finish() async {
     if (!_dictating) return;
+    if (measureTimings) _sinceFinish ??= Stopwatch()..start();
     await session.stopListening();
   }
 
@@ -245,6 +255,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     _before = null;
     _shadow = null;
     _text.clear();
+    _sinceFinish = null;
     _setPhase(VoiceFormPhase.ready, message: message, error: error);
   }
 
@@ -280,7 +291,9 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     }
     final fresh = committed.substring(_consumed.length).trim();
     if (fresh.isNotEmpty && _shadow != null) {
+      final clock = measureTimings ? (Stopwatch()..start()) : null;
       _shadow = target.interpret(_shadow as S, fresh, s);
+      if (clock != null) _interpretationUs += clock.elapsedMicroseconds;
       if (_text.isNotEmpty) _text.write(' ');
       _text.write(fresh);
     }
@@ -332,9 +345,12 @@ class VoiceFormDictation<S> extends ChangeNotifier {
   };
 
   void _complete() {
+    final completionStartUs = _sinceFinish?.elapsedMicroseconds;
     final shadow = _shadow;
     final before = _before;
     final text = _text.toString();
+    final sinceFinish = _sinceFinish;
+    _sinceFinish = null;
     _dictating = false;
     _before = null;
     _shadow = null;
@@ -361,6 +377,40 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       proposal: proposal,
       nextLineId: target.nextLineId(),
     );
+    final mergeStartUs = sinceFinish?.elapsedMicroseconds;
+    _apply(plan);
+    final appliedAtUs = sinceFinish?.elapsedMicroseconds;
+    final lineIds = <int, int>{
+      for (var i = 0; i < proposal.lines.length; i++)
+        if (proposal.lines[i].source case final key?) key: plan.lineTargets[i],
+    };
+    target.onDictationApplied(shadow, text, lineIds);
+    _setPhase(
+      VoiceFormPhase.ready,
+      message: _summary(plan),
+      notices: plan.notices,
+    );
+    if (measureTimings) {
+      final scheduledAtUs = sinceFinish?.elapsedMicroseconds;
+      final interpretationUs = _interpretationUs;
+      final turn = session.snapshot.lastSegmentTurn;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_disposed) return;
+        final elapsed = sinceFinish?.elapsedMilliseconds;
+        debugPrint(
+          'voz compra: turno=${turn ?? '-'} interpretacion_us=$interpretationUs '
+          'fin_a_campos_ms=${plan.changesNothing ? '-' : elapsed ?? '-'} '
+          'completar_inicio_us=${completionStartUs ?? '-'} '
+          'plan_aplicar_inicio_us=${mergeStartUs ?? '-'} '
+          'plan_aplicado_us=${appliedAtUs ?? '-'} '
+          'presentacion_lista_us=${scheduledAtUs ?? '-'} '
+          'frame_us=${sinceFinish?.elapsedMicroseconds ?? '-'}',
+        );
+      });
+    }
+  }
+
+  void _apply(MergePlan plan) {
     target.applyPlan(plan);
     for (final c in plan.changes) {
       _marks[c.slot] = VoiceMark(VoiceMarkKind.added, c.after);
@@ -386,29 +436,22 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       _reviews[r.slot] = r;
       _reviewBase[r.slot] = after.valueOf(r.slot).$2;
     }
-    if (plan.changes.isNotEmpty || plan.newLines.isNotEmpty) {
+    if (!plan.changesNothing) {
       _last = DictationRecord(changes: plan.changes, createdLines: created);
       _lastPending = {
         for (final r in plan.reviews) r.slot,
         for (final c in plan.choices) c.slot,
       };
     }
-    final lineIds = <int, int>{
-      for (var i = 0; i < proposal.lines.length; i++)
-        if (proposal.lines[i].source case final key?) key: plan.lineTargets[i],
-    };
-    target.onDictationApplied(shadow, text, lineIds);
-    _setPhase(
-      VoiceFormPhase.ready,
-      message: _summary(plan),
-      notices: plan.notices,
-    );
   }
 
   String _summary(MergePlan plan) {
     if (plan.changesNothing) {
       final parts = <String>[
-        'No cambió el formulario: no se reconoció nada que completar.',
+        if (plan.unchanged > 0)
+          'El dictado coincide con lo que ya está en el formulario.'
+        else
+          'No cambió el formulario: no se reconoció nada que completar.',
         if (plan.keptEdited.isNotEmpty)
           'Se conservó lo que editó mientras se procesaba.',
       ];
@@ -455,6 +498,18 @@ class VoiceFormDictation<S> extends ChangeNotifier {
   void resolveReview(SlotRef slot, ReviewOption? option) {
     final r = _reviews.remove(slot);
     if (r == null) return;
+    if (option?.value case final ProposedLine line) {
+      final now = target.snapshot();
+      final plan = planVoiceMerge(
+        before: now,
+        now: now,
+        proposal: VoiceProposal(lines: [line]),
+        nextLineId: target.nextLineId(),
+      );
+      _apply(plan);
+      _setPhase(VoiceFormPhase.ready, message: _summary(plan));
+      return;
+    }
     if (option != null) {
       target.setSlot(slot, option.value);
       _marks[slot] = VoiceMark(VoiceMarkKind.confirmed, option.value);
@@ -574,6 +629,7 @@ class VoiceFormPanel extends StatelessWidget {
     this.example,
     this.onClose,
     this.diagnostics,
+    this.showProvisional = false,
     this.docked = false,
   });
 
@@ -589,6 +645,7 @@ class VoiceFormPanel extends StatelessWidget {
   /// Instrumentos de diagnóstico del motor. Sólo los pasa la compilación de
   /// diagnóstico (`AGRO_VOICE_DIAG=true`); en la de presentación es nulo.
   final Widget? diagnostics;
+  final bool showProvisional;
 
   /// Cómo se dicta con este motor, sin nombres técnicos.
   final String? engineHint;
@@ -607,6 +664,7 @@ class VoiceFormPanel extends StatelessWidget {
   /// «Escuchando» y «Procesando tu voz» (láminas I-13 e I-14), en ambos modos.
   Widget _busy(BuildContext context, VoiceFormDictation<dynamic> d) {
     final recording = d.phase == VoiceFormPhase.recording;
+    final provisional = d.session.snapshot.partialText;
     final onInk = recording ? Colors.white : AgroColors.ink;
     final soft = recording ? AgroColors.onInk : AgroColors.muted;
     final cancel = OutlinedButton(
@@ -683,6 +741,20 @@ class VoiceFormPanel extends StatelessWidget {
             ),
           ],
         ),
+        if (recording && showProvisional && provisional.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Texto provisional',
+            style: AgroText.label.copyWith(color: soft),
+          ),
+          Text(
+            provisional,
+            key: const Key('compra-voz-provisional'),
+            style: AgroText.detail.copyWith(color: onInk),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
         const SizedBox(height: 16),
         if (recording && stacked) ...[
           // Letra grande: uno sobre otro, para que «Cancelar» no se parta.

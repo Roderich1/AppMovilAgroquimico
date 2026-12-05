@@ -2,6 +2,7 @@
 # Deja los modelos de voz local listos para empaquetar en el APK.
 #
 #   bash tool/voice_local/fetch_voice_models.sh [base|small|both|none]
+#   AGRO_VOICE_VAD=1 bash tool/voice_local/fetch_voice_models.sh both
 #
 #   both  (por defecto) Vosk small-es 0.42 + Whisper base q5_1 (revisión por
 #                       frases de aplicación y planificación) + Whisper small
@@ -55,6 +56,13 @@ fetch() { # archivo url sha
 }
 
 fetch "$VOSK.zip" "$VOSK_URL" "$VOSK_SHA"
+VAD_FILE=
+VAD_URL=
+if [ "${AGRO_VOICE_VAD:-0}" = 1 ]; then
+  VAD_FILE=ggml-silero-v6.2.0.bin
+  VAD_URL=https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/$VAD_FILE
+  fetch "$VAD_FILE" "$VAD_URL" 2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987
+fi
 ALT=
 case "$REVIEW" in
   base|small)
@@ -74,9 +82,9 @@ esac
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
-python -I - "$CACHE" "$OUT" "$VOSK" "$GGML" "$REVIEW" "$ALT" <<'PY'
+python -I - "$CACHE" "$OUT" "$VOSK" "$GGML" "$REVIEW" "$ALT" "$VAD_FILE" "$VAD_URL" <<'PY'
 import hashlib, json, pathlib, shutil, sys, zipfile
-cache, out, vosk, ggml, review, alt = sys.argv[1:7]
+cache, out, vosk, ggml, review, alt, vad, vad_url = sys.argv[1:9]
 cache, out = pathlib.Path(cache), pathlib.Path(out)
 
 def describe(root):
@@ -134,6 +142,17 @@ if alt:
             'license': 'MIT',
             'files': describe(folder),
         },
+    }
+if vad:
+    folder = out / 'silero-v6.2.0'
+    folder.mkdir()
+    shutil.copyfile(cache / vad, folder / vad)
+    manifest['vad'] = {
+        'name': folder.name,
+        'file': vad,
+        'source': vad_url,
+        'license': 'MIT',
+        'files': describe(folder),
     }
 (out / 'manifest.json').write_text(json.dumps(manifest, indent=1), encoding='utf-8')
 entries = [e for e in manifest.values() if 'files' in e] + list(manifest.get('whisperAlternatives', {}).values())

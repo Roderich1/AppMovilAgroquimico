@@ -33,6 +33,64 @@ void main() {
     nextLineId: 100,
   );
 
+  test(
+    'Compra pide elegir antes de añadir una repetición con precio editado',
+    () {
+      final snapshot = form(
+        lines: [line(1, product: herbicida, quantity: 3000, price: 1900)],
+      );
+      final fields = {
+        'product': v(herbicida),
+        'quantity': v(3000),
+        'price': v(1800),
+      };
+      final repeat = plan(
+        snapshot,
+        VoiceProposal(lines: [ProposedLine(fields, matchPurchase: true)]),
+      );
+      expect(repeat.newLines, isEmpty);
+      expect(repeat.changes, isEmpty);
+      final options = repeat.reviews.single.review.options;
+      final edit = plan(
+        snapshot,
+        VoiceProposal(lines: [options.first.value as ProposedLine]),
+      );
+      expect(edit.newLines, isEmpty);
+      expect(edit.choices.single.current, 1900);
+      expect(edit.choices.single.proposed, 1800);
+      final addition = plan(
+        snapshot,
+        VoiceProposal(lines: [options.last.value as ProposedLine]),
+      );
+      expect(addition.newLines.single.values['product'], herbicida);
+      expect(addition.newLines.single.values['quantity'], 3000);
+    },
+  );
+
+  test(
+    'Compra conserva una repetición idéntica y permite decir otra línea',
+    () {
+      final snapshot = form(
+        lines: [line(1, product: herbicida, quantity: 3000, price: 1900)],
+      );
+      final fields = {
+        'product': v(herbicida),
+        'quantity': v(3000),
+        'price': v(1900),
+      };
+      final repeat = plan(
+        snapshot,
+        VoiceProposal(lines: [ProposedLine(fields, matchPurchase: true)]),
+      );
+      expect(repeat.changesNothing, isTrue);
+      final another = plan(
+        snapshot,
+        VoiceProposal(lines: [ProposedLine(fields, explicitAddition: true)]),
+      );
+      expect(another.newLines.single.values['product'], herbicida);
+    },
+  );
+
   group('campos', () {
     test('vacío + valor inequívoco → se completa', () {
       final p = plan(

@@ -117,6 +117,7 @@ const totalNeedsQuantityMessage =
 final class VoicePurchaseLine {
   const VoicePurchaseLine({
     required this.key,
+    this.explicitAddition = false,
     this.product = const DraftField.missing(message: 'Falta el producto.'),
     this.quantity = const DraftField.missing(message: 'Falta la cantidad.'),
     this.price = const DraftField.missing(message: 'Falta el precio.'),
@@ -125,6 +126,7 @@ final class VoicePurchaseLine {
 
   /// Identidad estable de la línea durante la sesión.
   final int key;
+  final bool explicitAddition;
   final DraftField<CatalogEntry> product;
   final DraftField<SpokenQuantity> quantity;
   final DraftField<SpokenPrice> price;
@@ -137,6 +139,7 @@ final class VoicePurchaseLine {
     DraftField<CurrencyCode>? currency,
   }) => VoicePurchaseLine(
     key: key,
+    explicitAddition: explicitAddition,
     product: product ?? this.product,
     quantity: quantity ?? this.quantity,
     price: price ?? this.price,

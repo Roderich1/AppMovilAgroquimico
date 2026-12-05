@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
@@ -49,10 +50,11 @@ class LocalVoiceBridge(
         val turnMaxMs: Long,
         val turnTimeoutMs: Long,
         val beamSize: Int,
+        val wholeProfile: WholeTurnProfile,
     ) {
         fun startOn(engine: LocalVoiceEngine) = engine.start(
             gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
-            beamSize,
+            beamSize, wholeProfile = wholeProfile,
         )
     }
 
@@ -103,9 +105,17 @@ class LocalVoiceBridge(
                     ?: LocalVoiceEngine.DEFAULT_TURN_TIMEOUT_MS
                 // Ancho del haz del turno entero (F09, 2026-11-10); 1 = voraz.
                 val beamSize = call.argument<Number>("beamSize")?.toInt() ?: 1
+                val wholeProfile = WholeTurnProfile(
+                    requestedThreads = call.argument<Number>("wholeThreads")?.toInt() ?: 4,
+                    previewIntervalMs = call.argument<Number>("previewIntervalMs")?.toLong() ?: 0L,
+                    vad = call.argument<Boolean>("wholeVad") == true,
+                    vulkan = call.argument<Boolean>("wholeVulkan") == true,
+                    catalogHints = call.argument<Boolean>("wholeCatalogHints") == true,
+                    collectResources = call.argument<Boolean>("wholeCollectResources") == true,
+                )
                 val pending = PendingStart(
                     gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
-                    beamSize,
+                    beamSize, wholeProfile,
                 )
                 if (hasMicPermission()) {
                     pending.startOn(engine)
@@ -248,13 +258,23 @@ class LocalVoiceBridge(
             ),
         )
 
-    override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) =
-        send(
-            mapOf(
-                "type" to "turnText", "gen" to gen, "text" to text, "ms" to ms,
-                "outcome" to outcome, "info" to info,
-            ),
-        )
+    override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) {
+        if (!info.containsKey("nativeCloseToDeliverUs")) {
+            send(mapOf("type" to "turnText", "gen" to gen, "text" to text, "ms" to ms,
+                "outcome" to outcome, "info" to info))
+            return
+        }
+        val queuedAtNs = SystemClock.elapsedRealtimeNanos()
+        main.post {
+            val measured = info + ("bridgeQueueUs" to (SystemClock.elapsedRealtimeNanos() - queuedAtNs) / 1000)
+            sink?.success(
+                mapOf(
+                    "type" to "turnText", "gen" to gen, "text" to text, "ms" to ms,
+                    "outcome" to outcome, "info" to measured,
+                ),
+            )
+        }
+    }
 
     override fun onEnded(gen: Int, reason: String) =
         send(mapOf("type" to "ended", "gen" to gen, "reason" to reason))

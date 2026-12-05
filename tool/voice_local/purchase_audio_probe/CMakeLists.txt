@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.20)
+project(purchase_audio_probe LANGUAGES CXX)
+
+add_executable(purchase_audio_probe main.cpp)
+target_compile_features(purchase_audio_probe PRIVATE cxx_std_17)
+target_include_directories(purchase_audio_probe PRIVATE "${WHISPER_SRC}/include" "${WHISPER_SRC}/ggml/include")
+target_link_libraries(purchase_audio_probe PRIVATE "${WHISPER_LIB}")
+if(MSVC)
+  target_compile_options(purchase_audio_probe PRIVATE /utf-8)
+endif()

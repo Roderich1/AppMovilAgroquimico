@@ -2,6 +2,22 @@ part of 'purchase_interpreter.dart';
 
 enum _PerUnit { none, clean, eachOne, unclear }
 
+({CatalogUnit unit, int end})? _priceUnitAt(List<String> words, int at) {
+  if (at >= words.length ||
+      !const {'el', 'la', 'por', 'cada'}.contains(words[at])) {
+    return null;
+  }
+  var unitIndex = at + 1;
+  if (words[at] == 'por' &&
+      unitIndex < words.length &&
+      const {'el', 'la', 'cada'}.contains(words[unitIndex])) {
+    unitIndex++;
+  }
+  if (unitIndex >= words.length) return null;
+  final unit = unitWord(words[unitIndex]);
+  return unit == null ? null : (unit: unit.family, end: unitIndex + 1);
+}
+
 final class _PriceClause {
   _PriceClause({
     required this.words,
@@ -16,10 +32,12 @@ final class _PriceClause {
     required this.stray,
     this.unknownBeforeUnit,
     this.kindsContradict = false,
+    this.inconsistentUnit = false,
   });
 
   final List<String> words;
   final bool kindsContradict;
+  final bool inconsistentUnit;
   final String? unknownBeforeUnit;
   final int heardFrom;
   final int end;
@@ -58,6 +76,7 @@ _PriceClause? _readClause(
   var k = at;
   var connector = totalSaidBefore;
   var totalLead = totalSaidBefore;
+  CatalogUnit? announcedUnit;
   if (k < words.length && _priceConnectors.contains(words[k])) {
     connector = true;
     k++;
@@ -77,7 +96,15 @@ _PriceClause? _readClause(
     connector = true;
     k++;
     if (k < words.length && words[k] == 'unitario') k++;
-    if (k < words.length && const {'es', 'de', 'del'}.contains(words[k])) k++;
+    final per = _priceUnitAt(words, k);
+    if (per != null) {
+      announcedUnit = per.unit;
+      k = per.end;
+    }
+    if (k < words.length &&
+        const {'es', 'fue', 'de', 'del'}.contains(words[k])) {
+      k++;
+    }
   }
   final number = readNumberAt(words, k);
   if (number == null || number.end <= k) return null;
@@ -91,10 +118,22 @@ _PriceClause? _readClause(
   } else if (!connector) {
     return null;
   }
+  // Una pausa entre la moneda y un modificador de precio no es una palabra.
+  if (currencyIndex != null &&
+      k + 1 < words.length &&
+      words[k] == ',' &&
+      (_priceUnitAt(words, k + 1) != null ||
+          words[k + 1] == 'total' ||
+          (k + 2 < words.length &&
+              words[k + 1] == 'en' &&
+              words[k + 2] == 'total'))) {
+    k++;
+  }
   var form = _PerUnit.none;
   CatalogUnit? perUnit;
   var total = false;
   String? unknownBeforeUnit;
+  final statedUnit = _priceUnitAt(words, k);
   if (k + 2 < words.length &&
       (words[k] == 'en' || _unknownPriceWord(words[k])) &&
       const {'el', 'la', 'por', 'cada', 'de', 'del'}.contains(words[k + 1]) &&
@@ -103,19 +142,10 @@ _PriceClause? _readClause(
     perUnit = unitWord(words[k + 2])!.family;
     form = _PerUnit.unclear;
     k += 3;
-  } else if (k + 2 < words.length &&
-      words[k] == 'por' &&
-      const {'cada', 'el', 'la'}.contains(words[k + 1]) &&
-      unitWord(words[k + 2]) != null) {
-    perUnit = unitWord(words[k + 2])!.family;
+  } else if (statedUnit != null) {
+    perUnit = statedUnit.unit;
     form = _PerUnit.clean;
-    k += 3;
-  } else if (k + 1 < words.length &&
-      const {'el', 'la', 'por', 'cada'}.contains(words[k]) &&
-      unitWord(words[k + 1]) != null) {
-    perUnit = unitWord(words[k + 1])!.family;
-    form = _PerUnit.clean;
-    k += 2;
+    k = statedUnit.end;
   } else if (k + 1 < words.length &&
       words[k] == 'cada' &&
       const {'uno', 'una'}.contains(words[k + 1])) {
@@ -143,7 +173,13 @@ _PriceClause? _readClause(
     total = true;
     k += 2;
   }
-  final kindsContradict = totalLead && form != _PerUnit.none;
+  final inconsistentUnit =
+      announcedUnit != null && perUnit != null && announcedUnit != perUnit;
+  if (announcedUnit != null && form == _PerUnit.none) {
+    perUnit = announcedUnit;
+    form = _PerUnit.clean;
+  }
+  final kindsContradict = (totalLead || total) && form != _PerUnit.none;
   if (totalLead && !kindsContradict) total = true;
   if (loose && currencyIndex == null && form != _PerUnit.clean && !totalLead) {
     return null;
@@ -161,6 +197,7 @@ _PriceClause? _readClause(
     stray: stray,
     unknownBeforeUnit: unknownBeforeUnit,
     kindsContradict: kindsContradict,
+    inconsistentUnit: inconsistentUnit,
   );
 }
 
@@ -229,6 +266,16 @@ bool _unknownPriceWord(String w) =>
   if (!c.number.isValid) {
     return (
       DraftField.invalid(message: c.number.invalidMessage!, heard: heard),
+      currency(),
+    );
+  }
+  if (c.inconsistentUnit) {
+    return (
+      DraftField.ambiguous(
+        candidates: const [],
+        heard: heard,
+        message: 'Revisa el precio. Se oyeron dos unidades distintas.',
+      ),
       currency(),
     );
   }

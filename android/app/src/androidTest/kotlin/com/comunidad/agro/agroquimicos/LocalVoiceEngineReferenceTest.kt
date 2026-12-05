@@ -61,6 +61,10 @@ class LocalVoiceEngineReferenceTest {
                     .put("vosk", vosk).put("review", review ?: JSONObject.NULL).put("reviewMs", reviewMs),
             )
 
+        override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) =
+            add(JSONObject().put("type", "turnText").put("gen", gen).put("text", text ?: JSONObject.NULL)
+                .put("outcome", outcome).put("info", JSONObject(info)))
+
         override fun onEnded(gen: Int, reason: String) {
             add(JSONObject().put("type", "ended").put("gen", gen).put("reason", reason))
             ended.countDown()
@@ -137,7 +141,7 @@ class LocalVoiceEngineReferenceTest {
 
     @Test
     fun referenceAudioThroughTheRealEngine() {
-        val files = wavs()
+        val files = wavs().filterNot { it.startsWith("whole_") }
         assumeTrue("no hay audio de referencia en los assets de la prueba", files.isNotEmpty())
         var gen = 100
         for (file in files) {
@@ -172,6 +176,131 @@ class LocalVoiceEngineReferenceTest {
                     .map { it.second.getString("text") }.filter { it.isNotEmpty() }.distinct()
                 assertTrue("${file}: sin parciales progresivos", early.size >= 2)
             }
+        }
+    }
+
+    @Test
+    fun paddedPurchaseKeepsSpeechAndReusesWhisperSmall() {
+        val file = wavs("whole_").firstOrNull()
+        assumeTrue(file != null)
+        val turns = CountDownLatch(2)
+        val coldDone = CountDownLatch(1)
+        val recorder = Recorder()
+        val listener = object : LocalVoiceEngine.Listener by recorder {
+            override fun onEnded(gen: Int, reason: String) {
+                recorder.onEnded(gen, reason)
+                if (gen == 301) coldDone.countDown()
+                turns.countDown()
+            }
+        }
+        val engine = LocalVoiceEngine(context, listener) { WavSource(file!!, pace = false) }
+        val profile = WholeTurnProfile(collectResources = true)
+        try {
+            engine.start(301, "Boro Foliar, litro, bolivianos.", false,
+                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5, wholeProfile = profile)
+            assertTrue(coldDone.await(70, TimeUnit.SECONDS))
+            engine.start(302, "Boro Foliar, litro, bolivianos.", false,
+                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5, wholeProfile = profile)
+            assertTrue(turns.await(70, TimeUnit.SECONDS))
+            record(file!!, recorder)
+            assertTrue(recorder.of("error").isEmpty())
+            val outputs = recorder.of("turnText").map { it.second }
+            assertEquals(2, outputs.size)
+            assertTrue(outputs.all { it.getString("outcome") == "ok" && it.getString("text").isNotBlank() })
+            val info = outputs.map { it.getJSONObject("info") }
+            assertTrue(info.all { it.getLong("audioMs") - it.getLong("processedAudioMs") >= 1000 })
+            assertTrue(info.all { it.getInt("droppedMs") == 0 && it.getInt("beamSize") == 5 })
+            assertTrue(info.first().getLong("loadMs") > 0)
+            assertEquals(0L, info.last().getLong("loadMs"))
+            for (timing in info) {
+                assertTrue(timing.getLong("capturedSamples") > timing.getLong("processedSamples"))
+                assertTrue(timing.getLong("captureCloseUs") >= 0)
+                assertTrue(timing.getLong("reviewQueueUs") >= 0)
+                assertTrue(timing.getLong("jniWaitUs") >= 0)
+                assertTrue(timing.getLong("jniPrepareUs") >= 0)
+                assertTrue(timing.getLong("jniReturnUs") >= 0)
+                assertTrue(timing.getLong("encoderContextFrames") > 0)
+                assertTrue(timing.getLong("encoderUs") > 0)
+                val phases = listOf("melUs", "encoderUs", "promptUs", "decoderUs", "batchDecoderUs", "samplingUs")
+                assertTrue("cada invocación debe tener sus propios contadores",
+                    phases.sumOf { timing.getLong(it) } <= timing.getLong("nativeDecodeUs"))
+                android.util.Log.i("AgroVozSynthetic", timing.toString())
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun evaluatePurchaseProfiles() {
+        val inputs = wavs("whole_")
+        val purchase = inputs.firstOrNull { it.startsWith("whole_eval_") }
+        assumeTrue("genere los WAV del banco integral", purchase != null)
+        val recorder = Recorder()
+        val ended = java.util.concurrent.LinkedBlockingQueue<Int>()
+        val listener = object : LocalVoiceEngine.Listener by recorder {
+            override fun onEnded(gen: Int, reason: String) {
+                recorder.onEnded(gen, reason)
+                ended.add(gen)
+            }
+        }
+        val nativeProfiles = linkedMapOf(
+            "reference" to WholeTurnProfile(),
+            "preview" to WholeTurnProfile(previewIntervalMs = 1200),
+            "beam3" to WholeTurnProfile(),
+            "threads2" to WholeTurnProfile(requestedThreads = 2),
+            "threads6" to WholeTurnProfile(requestedThreads = 6),
+            "threads8" to WholeTurnProfile(requestedThreads = 8),
+            "vad" to WholeTurnProfile(vad = true),
+            "catalog" to WholeTurnProfile(catalogHints = true),
+            "vulkan" to WholeTurnProfile(vulkan = true),
+            "combined" to WholeTurnProfile(previewIntervalMs = 1200, vad = true, catalogHints = true),
+        )
+        val selection = InstrumentationRegistry.getArguments().getString("purchaseProfile")
+        val planned = (if (selection != null) listOf(selection)
+            else listOf("reference", "preview", "beam3", "threads2", "threads6", "threads8", "vad", "catalog", "vulkan", "combined"))
+        var fixture = purchase!!
+        val engine = LocalVoiceEngine(context, listener) { WavSource(fixture, pace = true) }
+        try {
+            var gen = 400
+            fun step(file: String, label: String) {
+                fixture = file
+                val expected = gen++
+                engine.start(expected, "Calcio Marino, litros, bolivianos, precio unitario, cada litro, en total.",
+                    false, mode = LocalVoiceEngine.MODE_WHOLE, variant = "small",
+                    beamSize = if (label == "beam3") 3 else 5,
+                    wholeProfile = nativeProfiles.getValue(label).copy(collectResources = true), turnTimeoutMs = 80000)
+                assertEquals(expected, ended.poll(110, TimeUnit.SECONDS))
+                val outputs = recorder.of("turnText").filter { it.second.getInt("gen") == expected }
+                assertEquals("$label/$file", 1, outputs.size)
+                val output = outputs.single().second
+                val details = output.getJSONObject("info").put("case", file).put("label", label).put("turn", expected)
+                val publicMetrics = JSONObject(details.toString()).put("outcome", output.getString("outcome"))
+                android.util.Log.i("AgroVozEval", publicMetrics.toString())
+                File(context.getExternalFilesDir(null), "purchase-synthetic-eval.jsonl").appendText(
+                    publicMetrics.put("syntheticText", output.optString("text")).toString() + "\n",
+                )
+                assertEquals(0, details.getInt("droppedMs"))
+                if (file.startsWith("whole_eval_") && !file.contains("noise")) {
+                    assertEquals("$label infeasible", "ok", output.getString("outcome"))
+                }
+                if (label == "vulkan" && details.optString("effectiveBackend") == "cpu") {
+                    assertTrue(details.optString("fallback").startsWith("vulkan-"))
+                }
+            }
+            step(purchase, "reference")
+            repeat(if (selection == null) 2 else 1) { round ->
+                val labels = if (round == 0) planned else planned.reversed()
+                for (label in labels) step(purchase, label)
+            }
+            if (selection == null) {
+                for (file in inputs.filter { it.startsWith("whole_vad_") }) {
+                    step(file, "reference")
+                    step(file, "vad")
+                }
+            }
+        } finally {
+            engine.release()
         }
     }
 
