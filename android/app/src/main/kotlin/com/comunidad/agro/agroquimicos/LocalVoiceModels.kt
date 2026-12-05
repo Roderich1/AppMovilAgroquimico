@@ -92,6 +92,13 @@ class LocalVoiceModels(private val context: Context) {
         return File(prepare(entry), entry.getString("file"))
     }
 
+    val vadPresent: Boolean get() = manifest?.optJSONObject("vad") != null
+
+    fun vadOrNull(): File? {
+        val entry = manifest?.optJSONObject("vad") ?: return null
+        return File(prepare(entry), entry.getString("file"))
+    }
+
     private fun prepare(entry: JSONObject): File {
         val name = entry.getString("name")
         val files = entry.getJSONObject("files")

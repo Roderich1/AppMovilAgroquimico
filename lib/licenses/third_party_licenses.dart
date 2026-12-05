@@ -143,6 +143,13 @@ const thirdPartyNotices = <ThirdPartyNotice>[
         'ggml-small-q5_1.bin, con la misma licencia.',
     assets: ['assets/licenses/whisper_model/LICENSE'],
   ),
+  ThirdPartyNotice(
+    package: 'Silero VAD (detección de voz experimental)',
+    note:
+        'Pesos Silero v6.2.0 convertidos a ggml por ggml-org. '
+        'Se incluyen en la APK de evaluación para delimitar el habla.',
+    assets: ['assets/licenses/silero_vad/LICENSE'],
+  ),
   // Rediseño móvil (2026-11-12): tipografías de la interfaz, dentro de la APK
   // en assets/fonts/. Son instancias estáticas (pesos fijos) de las fuentes
   // variables de google/fonts; el procedimiento está en assets/licenses/

@@ -100,6 +100,7 @@ flutter:
     - assets/licenses/integration_test/javax_inject/
     - assets/licenses/integration_test/animal_sniffer/
     - assets/licenses/whisper_model/
+    - assets/licenses/silero_vad/
     - assets/licenses/fonts/dm_sans/
     - assets/licenses/fonts/bricolage_grotesque/
 
