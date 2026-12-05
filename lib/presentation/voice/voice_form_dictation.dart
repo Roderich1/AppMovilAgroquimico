@@ -345,6 +345,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
   };
 
   void _complete() {
+    final completionStartUs = _sinceFinish?.elapsedMicroseconds;
     final shadow = _shadow;
     final before = _before;
     final text = _text.toString();
@@ -376,7 +377,9 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       proposal: proposal,
       nextLineId: target.nextLineId(),
     );
+    final mergeStartUs = sinceFinish?.elapsedMicroseconds;
     _apply(plan);
+    final appliedAtUs = sinceFinish?.elapsedMicroseconds;
     final lineIds = <int, int>{
       for (var i = 0; i < proposal.lines.length; i++)
         if (proposal.lines[i].source case final key?) key: plan.lineTargets[i],
@@ -388,6 +391,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       notices: plan.notices,
     );
     if (measureTimings) {
+      final scheduledAtUs = sinceFinish?.elapsedMicroseconds;
       final interpretationUs = _interpretationUs;
       final turn = session.snapshot.lastSegmentTurn;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -395,7 +399,12 @@ class VoiceFormDictation<S> extends ChangeNotifier {
         final elapsed = sinceFinish?.elapsedMilliseconds;
         debugPrint(
           'voz compra: turno=${turn ?? '-'} interpretacion_us=$interpretationUs '
-          'fin_a_campos_ms=${plan.changesNothing ? '-' : elapsed ?? '-'}',
+          'fin_a_campos_ms=${plan.changesNothing ? '-' : elapsed ?? '-'} '
+          'completar_inicio_us=${completionStartUs ?? '-'} '
+          'plan_aplicar_inicio_us=${mergeStartUs ?? '-'} '
+          'plan_aplicado_us=${appliedAtUs ?? '-'} '
+          'presentacion_lista_us=${scheduledAtUs ?? '-'} '
+          'frame_us=${sinceFinish?.elapsedMicroseconds ?? '-'}',
         );
       });
     }

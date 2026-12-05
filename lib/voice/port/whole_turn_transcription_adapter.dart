@@ -100,6 +100,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   bool _deadlineHit = false;
   String _variantInUse = '';
   Stopwatch? _clock;
+  int? _stopAtUs;
   Timer? _deadline;
   Timer? _stopGuard;
   Duration _turnBudget = Duration.zero;
@@ -194,6 +195,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     _delivered = false;
     _deadlineHit = false;
     _clock = Stopwatch()..start();
+    _stopAtUs = null;
     _turnBudget = request.maxTurnDuration < maxCapture
         ? request.maxTurnDuration
         : maxCapture;
@@ -246,6 +248,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   @override
   Future<void> stop() async {
     if (_disposed || !_turnOpen) return;
+    _stopAtUs ??= _clock?.elapsedMicroseconds;
     _receivingPreview = false;
     _armStopGuard();
     try {
@@ -399,6 +402,10 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   }
 
   void _noteMetric(String outcome, bool hadText, Map<Object?, Object?> info) {
+    final stopAtUs = _stopAtUs;
+    final elapsedToDartUs = stopAtUs == null
+        ? null
+        : _elapsed.inMicroseconds - stopAtUs;
     int asInt(Object? v) => (v as num?)?.round() ?? 0;
     final metric = SingleTranscriberTurnMetric(
       turn: _generation,
@@ -446,8 +453,25 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     }
     // Sólo códigos y tiempos; nunca el texto.
     AppLog.info(metric.logLine);
-    if (voiceDiagnosticsBuild && info.containsKey('jniWaitUs')) {
+    if (voiceDiagnosticsBuild && info.containsKey('capturedSamples')) {
       const fields = [
+        'captureCloseUs',
+        'reviewQueueUs',
+        'audioStatsUs',
+        'modelReadyCheckUs',
+        'loadInReviewMs',
+        'capturedSamples',
+        'processedSamples',
+        'promptChars',
+        'decodeTimeoutMs',
+        'inferenceUs',
+        'jniPrepareUs',
+        'whisperFullUs',
+        'jniReturnUs',
+        'encoderContextFrames',
+        'resourceMetricsUs',
+        'nativeCloseToDeliverUs',
+        'bridgeQueueUs',
         'jniWaitUs',
         'melUs',
         'encoderUs',
@@ -461,7 +485,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         'cpuI8mm',
       ];
       AppLog.info(
-        'voz inferencia: turno=$_generation '
+        'voz inferencia: turno=$_generation llegadaDartUs=${elapsedToDartUs ?? '-'} '
         '${[for (final key in fields)
           if (info[key] != null) '$key=${info[key]}'].join(' ')}',
       );

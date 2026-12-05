@@ -962,7 +962,7 @@ class LocalVoiceEngine(
         private var firstPreviewMs: Long? = null
         private var fallback: String? = null
         private var modelLoadMs = 0L
-        private var closeAtMs = 0L
+        @Volatile private var closeAtNs = 0L
         private val finalJob = WhisperJob()
         private val preview = profile.interval.takeIf { it > 0 }?.let { interval ->
             WholeTurnPreview(reviewer, (SAMPLE_RATE * interval / 1000).toInt(), ::decodePreview) { text ->
@@ -975,7 +975,7 @@ class LocalVoiceEngine(
         private val capture = WholeTurnCapture(
             (maxMs * SAMPLE_RATE / 1000).toInt(), CHUNK_SAMPLES,
         ) {
-            closeAtMs = SystemClock.elapsedRealtime()
+            closeAtNs = SystemClock.elapsedRealtimeNanos()
             preview?.close()
             listener.onStage(gen, "processing")
         }
@@ -1062,7 +1062,10 @@ class LocalVoiceEngine(
                 val failure = result.openFailure
                 if (failure != null) fail(failure.first, failure.second)
                 else if (result.reason == "error") fail("engineFailure", "audio-read")
-                else reviewer.execute { transcribe(result) }
+                else {
+                    val deliveredAtNs = SystemClock.elapsedRealtimeNanos()
+                    reviewer.execute { transcribe(result, deliveredAtNs) }
+                }
             } catch (t: Throwable) {
                 preview?.close()
                 fail("engineFailure", "collect:${t.javaClass.simpleName}")
@@ -1080,8 +1083,9 @@ class LocalVoiceEngine(
         }
 
         /** Hilo de revisión: una inferencia a la vez en el proceso. */
-        private fun transcribe(result: WholeTurnCapture.Result) {
+        private fun transcribe(result: WholeTurnCapture.Result, deliveredAtNs: Long) {
             if (cancelled) return
+            val reviewAtNs = SystemClock.elapsedRealtimeNanos()
             val pcm = result.pcm
             val stats = (if (result.size == 0) mapOf("audioMs" to 0L)
                 else PcmStats.of(pcm, length = result.size)).toMutableMap().apply {
@@ -1095,7 +1099,15 @@ class LocalVoiceEngine(
                 put("previewIntervalMs", profile.interval)
                 put("firstPreviewMs", firstPreviewMs)
                 put("previewWaitMs", preview?.waitMs ?: 0L)
-                put("closeToReviewMs", SystemClock.elapsedRealtime() - closeAtMs)
+                put("closeToReviewMs", (reviewAtNs - closeAtNs) / 1_000_000)
+                if (profile.collectResources) {
+                    put("captureCloseUs", (deliveredAtNs - closeAtNs) / 1000)
+                    put("reviewQueueUs", (reviewAtNs - deliveredAtNs) / 1000)
+                    put("audioStatsUs", (SystemClock.elapsedRealtimeNanos() - reviewAtNs) / 1000)
+                    put("capturedSamples", result.size)
+                    put("promptChars", hints?.length ?: 0)
+                    put("decodeTimeoutMs", timeoutMs)
+                }
                 put("audioProfile", if (profile.vad) "silero-edges" else "digital-zeros")
                 put("promptProfile", if (profile.catalogHints) "catalog-balanced" else "reference")
                 put("requestedBackend", if (profile.vulkan) "vulkan" else "cpu")
@@ -1107,13 +1119,20 @@ class LocalVoiceEngine(
             val samples = if (profile.vad && prepared != null) vadTrim(prepared, stats) else prepared
             stats["preprocessUs"] = (SystemClock.elapsedRealtimeNanos() - prepStart) / 1000
             stats["processedAudioMs"] = (samples?.size ?: 0) * 1000L / SAMPLE_RATE
+            if (profile.collectResources) stats["processedSamples"] = samples?.size ?: 0
             if (samples == null) {
                 stats["loadMs"] = modelLoadMs
                 stats["model"] = models.whisperNameOf(whisperVariant)
                 deliver("", 0L, "noSignal", stats, "noSignal")
                 return
             }
+            val modelBefore = modelLoadMs
+            val modelCheckAtNs = SystemClock.elapsedRealtimeNanos()
             val ready = ensureWholeModel()
+            if (profile.collectResources) {
+                stats["modelReadyCheckUs"] = (SystemClock.elapsedRealtimeNanos() - modelCheckAtNs) / 1000
+                stats["loadInReviewMs"] = modelLoadMs - modelBefore
+            }
             stats["loadMs"] = modelLoadMs
             if (cancelled) return
             if (!ready) {
@@ -1137,15 +1156,17 @@ class LocalVoiceEngine(
                 TimeUnit.MILLISECONDS,
             )
             val noSpeech = FloatArray(1)
-            val started = SystemClock.elapsedRealtime()
+            val started = SystemClock.elapsedRealtimeNanos()
             val loadBefore = modelLoadMs
-            val timings = if (profile.collectResources) LongArray(7) { -1 } else null
+            val timings = if (profile.collectResources) LongArray(11) { -1 } else null
             val text = try {
                 decode(samples, finalJob, beamSize, noSpeech, provisional = false, timings = timings)
             } finally {
                 guard.cancel(false)
             }
-            val took = (SystemClock.elapsedRealtime() - started - (modelLoadMs - loadBefore)).coerceAtLeast(0L)
+            val inferenceUs = ((SystemClock.elapsedRealtimeNanos() - started) / 1000 -
+                (modelLoadMs - loadBefore) * 1000).coerceAtLeast(0L)
+            val took = inferenceUs / 1000
             val outcome = when {
                 text != null -> "ok"
                 aborted.get() -> "aborted"
@@ -1156,6 +1177,8 @@ class LocalVoiceEngine(
             stats["effectiveBackend"] = whisperBackend
             stats["fallback"] = fallback
             if (profile.collectResources) {
+                stats["inferenceUs"] = inferenceUs
+                val resourcesAtNs = SystemClock.elapsedRealtimeNanos()
                 stats["memoryPssKb"] = android.os.Debug.getPss()
                 if (android.os.Build.VERSION.SDK_INT >= 29) stats["thermal"] = power?.currentThermalStatus
                 runCatching { WhisperNative.cpuFeatures() }.getOrNull()?.let { features ->
@@ -1164,8 +1187,10 @@ class LocalVoiceEngine(
                     stats["cpuFp16"] = features and 4 != 0
                     stats["cpuI8mm"] = features and 8 != 0
                 }
-                listOf("jniWaitUs", "melUs", "encoderUs", "promptUs", "decoderUs", "batchDecoderUs", "samplingUs")
+                listOf("jniWaitUs", "melUs", "encoderUs", "promptUs", "decoderUs", "batchDecoderUs", "samplingUs",
+                    "jniPrepareUs", "whisperFullUs", "jniReturnUs", "encoderContextFrames")
                     .forEachIndexed { index, name -> timings?.get(index)?.takeIf { it >= 0 }?.let { stats[name] = it } }
+                stats["resourceMetricsUs"] = (SystemClock.elapsedRealtimeNanos() - resourcesAtNs) / 1000
             }
             stats["noSpeech"] = noSpeech[0].toDouble()
             deliver(text?.trim(), took, outcome, stats, result.reason)
@@ -1189,9 +1214,12 @@ class LocalVoiceEngine(
         }
 
         @Synchronized
-        private fun deliver(text: String?, ms: Long, outcome: String, stats: Map<String, Any?>, reason: String) {
+        private fun deliver(text: String?, ms: Long, outcome: String, stats: MutableMap<String, Any?>, reason: String) {
             if (cancelled) return
             finish(this)
+            if (profile.collectResources) {
+                stats["nativeCloseToDeliverUs"] = (SystemClock.elapsedRealtimeNanos() - closeAtNs) / 1000
+            }
             listener.onTurnText(gen, text, ms, outcome, stats)
             listener.onEnded(gen, reason)
         }

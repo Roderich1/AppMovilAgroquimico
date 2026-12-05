@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
@@ -257,13 +258,23 @@ class LocalVoiceBridge(
             ),
         )
 
-    override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) =
-        send(
-            mapOf(
-                "type" to "turnText", "gen" to gen, "text" to text, "ms" to ms,
-                "outcome" to outcome, "info" to info,
-            ),
-        )
+    override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) {
+        if (!info.containsKey("nativeCloseToDeliverUs")) {
+            send(mapOf("type" to "turnText", "gen" to gen, "text" to text, "ms" to ms,
+                "outcome" to outcome, "info" to info))
+            return
+        }
+        val queuedAtNs = SystemClock.elapsedRealtimeNanos()
+        main.post {
+            val measured = info + ("bridgeQueueUs" to (SystemClock.elapsedRealtimeNanos() - queuedAtNs) / 1000)
+            sink?.success(
+                mapOf(
+                    "type" to "turnText", "gen" to gen, "text" to text, "ms" to ms,
+                    "outcome" to outcome, "info" to measured,
+                ),
+            )
+        }
+    }
 
     override fun onEnded(gen: Int, reason: String) =
         send(mapOf("type" to "ended", "gen" to gen, "reason" to reason))

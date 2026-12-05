@@ -169,6 +169,12 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_abort(JNIEnv *env, jobject th
     atomic_store(&g_abort, true);
 }
 
+static jlong monotonic_us(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (jlong) now.tv_sec * 1000000 + now.tv_nsec / 1000;
+}
+
 /// Transcribe PCM float mono a 16 kHz, en español y sin traducir.
 ///
 /// `prompt` es la pista de vocabulario (nombres del catálogo); puede ser
@@ -180,6 +186,7 @@ static jstring decode_locked(
         atomic_bool *abort, bool preview, bool bound_prompt, int64_t *timings) {
     struct whisper_context *ctx = (struct whisper_context *) ptr;
     if (ctx == NULL || atomic_load(abort)) return NULL;
+    const jlong started = timings ? monotonic_us() : 0;
 
     jfloat *samples = (*env)->GetFloatArrayElements(env, audio, NULL);
     const jsize length = (*env)->GetArrayLength(env, audio);
@@ -235,11 +242,21 @@ static jstring decode_locked(
     p.abort_callback = should_abort;
     p.abort_callback_user_data = abort;
 
+    const jlong full_started = timings ? monotonic_us() : 0;
     const int rc = agro_whisper_full(ctx, p, samples, length, timings);
+    const jlong full_finished = timings ? monotonic_us() : 0;
+    if (timings) {
+        timings[6] = full_started - started;
+        timings[7] = full_finished - full_started;
+        timings[9] = p.audio_ctx > 0 ? p.audio_ctx : whisper_n_audio_ctx(ctx);
+    }
 
     (*env)->ReleaseFloatArrayElements(env, audio, samples, JNI_ABORT);
     if (hint != NULL) (*env)->ReleaseStringUTFChars(env, prompt, hint);
-    if (rc != 0 || atomic_load(abort)) return NULL;
+    if (rc != 0 || atomic_load(abort)) {
+        if (timings) timings[8] = monotonic_us() - full_finished;
+        return NULL;
+    }
 
     const int n = whisper_full_n_segments(ctx);
     size_t size = 1;
@@ -255,32 +272,28 @@ static jstring decode_locked(
     (*env)->SetFloatArrayRegion(env, out_no_speech, 0, 1, &no_speech);
     jstring result = (*env)->NewStringUTF(env, text);
     free(text);
+    if (timings) timings[8] = monotonic_us() - full_finished;
     return result;
-}
-
-static jlong monotonic_us(void) {
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (jlong) now.tv_sec * 1000000 + now.tv_nsec / 1000;
 }
 
 static jstring transcribe_impl(
         JNIEnv *env, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech, jint beam_size,
         atomic_bool *abort, bool preview, bool bound_prompt, jlongArray out_timings) {
-    const bool measured = out_timings && (*env)->GetArrayLength(env, out_timings) == 7;
+    const jsize size = out_timings ? (*env)->GetArrayLength(env, out_timings) : 0;
+    const bool measured = size == 7 || size == 11;
     const jlong started = measured ? monotonic_us() : 0;
     pthread_mutex_lock(&inference);
     const jlong wait = measured ? monotonic_us() - started : 0;
-    int64_t timings[6] = {-1, -1, -1, -1, -1, -1};
+    int64_t timings[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     if (abort == &g_abort) atomic_store(&g_abort, false);
     jstring result = decode_locked(env, ptr, audio, prompt, threads, out_no_speech,
                                   beam_size, abort, preview, bound_prompt, measured ? timings : NULL);
     pthread_mutex_unlock(&inference);
     if (measured) {
-        const jlong values[] = {wait, timings[0], timings[1], timings[2],
-                               timings[3], timings[4], timings[5]};
-        (*env)->SetLongArrayRegion(env, out_timings, 0, 7, values);
+        jlong values[11] = {wait};
+        for (jsize i = 1; i < size; ++i) values[i] = timings[i - 1];
+        (*env)->SetLongArrayRegion(env, out_timings, 0, size, values);
     }
     return result;
 }
