@@ -14,10 +14,12 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../voice/session/voice_session_state.dart';
+import '../../voice/port/voice_engine_diagnostics.dart';
 import '../../voice/voice_providers.dart';
 import '../../voice_draft/core/voice_draft_controller.dart';
 import '../../voice_evidence/draft_snapshot.dart';
@@ -37,6 +39,8 @@ mixin VoiceEvidenceRecording<W extends ConsumerStatefulWidget>
   final VoiceEvidenceTrace _evidence = VoiceEvidenceTrace();
   late final VoiceEvidenceSink _evidenceSink;
   bool _evidenceDone = false;
+  final _evidenceTurns = <int>[];
+  int? _lastSegmentTurn;
 
   /// Llamar en `initState`: el sumidero se lee aquí porque en `dispose` ya
   /// no se puede usar `ref`.
@@ -58,6 +62,7 @@ mixin VoiceEvidenceRecording<W extends ConsumerStatefulWidget>
   /// En cada cambio de la sesión de voz (antes de interpretar).
   void observeVoiceSession(VoiceSessionSnapshot s) {
     if (_evidenceDone) return;
+    _lastSegmentTurn = s.lastSegmentTurn ?? _lastSegmentTurn;
     final now = _clock.elapsed;
     if (s.status == VoiceSessionStatus.listening) _listeningAt ??= now;
     if (_firstPartialMs == null &&
@@ -84,6 +89,7 @@ mixin VoiceEvidenceRecording<W extends ConsumerStatefulWidget>
     Map<int, int>? lineIds,
   }) {
     if (_evidenceDone) return;
+    if (_lastSegmentTurn case final turn?) _evidenceTurns.add(turn);
     _evidence.voiceApplied(
       draftAfterVoice,
       transcript: transcript,
@@ -135,7 +141,17 @@ mixin VoiceEvidenceRecording<W extends ConsumerStatefulWidget>
       finalMs: _finalMs,
     );
     // El almacén nunca lanza; la pantalla ya se está cerrando.
-    unawaited(_evidenceSink.record(entry));
+    unawaited(
+      _evidenceSink.record(entry).then((result) {
+        if (voiceDiagnosticsBuild && voiceEvidenceEnabled) {
+          debugPrint(
+            'voz evidencia: turnos=${_evidenceTurns.join(',')} '
+            'textos=${entry.transcripts.length} campos=${entry.proposed.length} '
+            'borrador=${outcome.name} registro=${result.name}',
+          );
+        }
+      }),
+    );
   }
 }
 

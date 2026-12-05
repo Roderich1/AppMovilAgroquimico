@@ -446,6 +446,26 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     }
     // Sólo códigos y tiempos; nunca el texto.
     AppLog.info(metric.logLine);
+    if (voiceDiagnosticsBuild && info.containsKey('jniWaitUs')) {
+      const fields = [
+        'jniWaitUs',
+        'melUs',
+        'encoderUs',
+        'promptUs',
+        'decoderUs',
+        'batchDecoderUs',
+        'samplingUs',
+        'cpuNeon',
+        'cpuDotprod',
+        'cpuFp16',
+        'cpuI8mm',
+      ];
+      AppLog.info(
+        'voz inferencia: turno=$_generation '
+        '${[for (final key in fields)
+          if (info[key] != null) '$key=${info[key]}'].join(' ')}',
+      );
+    }
   }
 
   /// `-1` del motor (sin voz detectada) → `null`.

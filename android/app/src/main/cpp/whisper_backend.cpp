@@ -49,13 +49,32 @@ extern "C" int agro_whisper_vad_window(const whisper_vad_context * ctx) {
 }
 
 extern "C" int agro_whisper_full(
-        whisper_context * ctx, whisper_full_params params, const float * samples, int count) {
+        whisper_context * ctx, whisper_full_params params, const float * samples, int count,
+        int64_t * timings) {
     std::lock_guard<std::mutex> lock(backend_mutex);
+    const auto read_timings = [ctx](int64_t * out) {
+        if (!ctx->state) return;
+        const auto & state = *ctx->state;
+        out[0] = state.t_mel_us;
+        out[1] = state.t_encode_us;
+        out[2] = state.t_prompt_us;
+        out[3] = state.t_decode_us;
+        out[4] = state.t_batchd_us;
+        out[5] = state.t_sample_us;
+    };
+    int64_t before[6] = {};
+    if (timings) read_timings(before);
+    int result;
     try {
-        return whisper_full(ctx, params, samples, count);
+        result = whisper_full(ctx, params, samples, count);
     } catch (const std::exception &) {
-        return -1;
+        result = -1;
     }
+    if (timings && ctx->state) {
+        read_timings(timings);
+        for (size_t i = 0; i < 6; ++i) timings[i] -= before[i];
+    }
+    return result;
 }
 
 extern "C" whisper_context * agro_whisper_init(const char * path, whisper_context_params params) {

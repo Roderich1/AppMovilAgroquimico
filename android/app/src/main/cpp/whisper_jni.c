@@ -16,6 +16,8 @@
 #include <string.h>
 #include <math.h>
 #include <pthread.h>
+#include <time.h>
+#include "ggml-cpu.h"
 #include "whisper.h"
 
 #define TAG "AgroVozWhisper"
@@ -32,7 +34,7 @@ static bool should_abort(void *user_data) {
 extern bool agro_whisper_is_vulkan(const struct whisper_context * ctx);
 extern int agro_whisper_vulkan_device(void);
 extern int agro_whisper_vad_window(const struct whisper_vad_context * ctx);
-extern int agro_whisper_full(struct whisper_context *, struct whisper_full_params, const float *, int);
+extern int agro_whisper_full(struct whisper_context *, struct whisper_full_params, const float *, int, int64_t *);
 extern struct whisper_context * agro_whisper_init(const char *, struct whisper_context_params);
 
 static jlong init_model(JNIEnv *env, jstring model_path, int device) {
@@ -175,7 +177,7 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_abort(JNIEnv *env, jobject th
 static jstring decode_locked(
         JNIEnv *env, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech, jint beam_size,
-        atomic_bool *abort, bool preview, bool bound_prompt) {
+        atomic_bool *abort, bool preview, bool bound_prompt, int64_t *timings) {
     struct whisper_context *ctx = (struct whisper_context *) ptr;
     if (ctx == NULL || atomic_load(abort)) return NULL;
 
@@ -233,7 +235,7 @@ static jstring decode_locked(
     p.abort_callback = should_abort;
     p.abort_callback_user_data = abort;
 
-    const int rc = agro_whisper_full(ctx, p, samples, length);
+    const int rc = agro_whisper_full(ctx, p, samples, length, timings);
 
     (*env)->ReleaseFloatArrayElements(env, audio, samples, JNI_ABORT);
     if (hint != NULL) (*env)->ReleaseStringUTFChars(env, prompt, hint);
@@ -256,15 +258,30 @@ static jstring decode_locked(
     return result;
 }
 
+static jlong monotonic_us(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (jlong) now.tv_sec * 1000000 + now.tv_nsec / 1000;
+}
+
 static jstring transcribe_impl(
         JNIEnv *env, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech, jint beam_size,
-        atomic_bool *abort, bool preview, bool bound_prompt) {
+        atomic_bool *abort, bool preview, bool bound_prompt, jlongArray out_timings) {
+    const bool measured = out_timings && (*env)->GetArrayLength(env, out_timings) == 7;
+    const jlong started = measured ? monotonic_us() : 0;
     pthread_mutex_lock(&inference);
+    const jlong wait = measured ? monotonic_us() - started : 0;
+    int64_t timings[6] = {-1, -1, -1, -1, -1, -1};
     if (abort == &g_abort) atomic_store(&g_abort, false);
     jstring result = decode_locked(env, ptr, audio, prompt, threads, out_no_speech,
-                                  beam_size, abort, preview, bound_prompt);
+                                  beam_size, abort, preview, bound_prompt, measured ? timings : NULL);
     pthread_mutex_unlock(&inference);
+    if (measured) {
+        const jlong values[] = {wait, timings[0], timings[1], timings[2],
+                               timings[3], timings[4], timings[5]};
+        (*env)->SetLongArrayRegion(env, out_timings, 0, 7, values);
+    }
     return result;
 }
 
@@ -275,7 +292,7 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribe(
         JNIEnv *env, jobject thiz, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech) {
     (void) thiz;
-    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, 1, &g_abort, false, false);
+    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, 1, &g_abort, false, false, NULL);
 }
 
 /// Igual que `transcribe`, con el ancho del haz explícito (1 = voraz).
@@ -284,7 +301,7 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribeWith(
         JNIEnv *env, jobject thiz, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech, jint beam_size) {
     (void) thiz;
-    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam_size, &g_abort, false, false);
+    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam_size, &g_abort, false, false, NULL);
 }
 
 JNIEXPORT jstring JNICALL
@@ -295,5 +312,23 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribeJob(
     (void) self;
     if (!job) return NULL;
     return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam,
-                           (atomic_bool *) job, preview, bound_prompt);
+                           (atomic_bool *) job, preview, bound_prompt, NULL);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribeJobTimed(
+        JNIEnv *env, jobject self, jlong ptr, jfloatArray audio, jstring prompt,
+        jint threads, jfloatArray out_no_speech, jint beam, jlong job,
+        jboolean preview, jboolean bound_prompt, jlongArray timings) {
+    (void) self;
+    if (!job) return NULL;
+    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam,
+                           (atomic_bool *) job, preview, bound_prompt, timings);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_comunidad_agro_agroquimicos_WhisperNative_cpuFeatures(JNIEnv *env, jobject self) {
+    (void) env; (void) self;
+    return (ggml_cpu_has_neon() ? 1 : 0) | (ggml_cpu_has_dotprod() ? 2 : 0) |
+           (ggml_cpu_has_fp16_va() ? 4 : 0) | (ggml_cpu_has_matmul_int8() ? 8 : 0);
 }

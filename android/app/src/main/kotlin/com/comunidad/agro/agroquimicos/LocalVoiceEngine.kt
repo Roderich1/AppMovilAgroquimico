@@ -1013,10 +1013,20 @@ class LocalVoiceEngine(
 
         private fun decode(
             samples: FloatArray, job: WhisperJob, beam: Int, noSpeech: FloatArray,
-            provisional: Boolean,
+            provisional: Boolean, timings: LongArray? = null,
         ): String? {
             fun invoke() = runCatching {
                 job.run { token ->
+                    if (timings != null) {
+                        try {
+                            return@run WhisperNative.transcribeJobTimed(
+                                whisper, samples, hints, threadsInUse, noSpeech, beam, token,
+                                provisional, profile.catalogHints, timings,
+                            )
+                        } catch (_: UnsatisfiedLinkError) {
+                            // Una biblioteca ya empaquetada conserva la entrada anterior.
+                        }
+                    }
                     WhisperNative.transcribeJob(
                         whisper, samples, hints, threadsInUse, noSpeech, beam, token,
                         provisional, profile.catalogHints,
@@ -1129,8 +1139,9 @@ class LocalVoiceEngine(
             val noSpeech = FloatArray(1)
             val started = SystemClock.elapsedRealtime()
             val loadBefore = modelLoadMs
+            val timings = if (profile.collectResources) LongArray(7) { -1 } else null
             val text = try {
-                decode(samples, finalJob, beamSize, noSpeech, provisional = false)
+                decode(samples, finalJob, beamSize, noSpeech, provisional = false, timings = timings)
             } finally {
                 guard.cancel(false)
             }
@@ -1147,6 +1158,14 @@ class LocalVoiceEngine(
             if (profile.collectResources) {
                 stats["memoryPssKb"] = android.os.Debug.getPss()
                 if (android.os.Build.VERSION.SDK_INT >= 29) stats["thermal"] = power?.currentThermalStatus
+                runCatching { WhisperNative.cpuFeatures() }.getOrNull()?.let { features ->
+                    stats["cpuNeon"] = features and 1 != 0
+                    stats["cpuDotprod"] = features and 2 != 0
+                    stats["cpuFp16"] = features and 4 != 0
+                    stats["cpuI8mm"] = features and 8 != 0
+                }
+                listOf("jniWaitUs", "melUs", "encoderUs", "promptUs", "decoderUs", "batchDecoderUs", "samplingUs")
+                    .forEachIndexed { index, name -> timings?.get(index)?.takeIf { it >= 0 }?.let { stats[name] = it } }
             }
             stats["noSpeech"] = noSpeech[0].toDouble()
             deliver(text?.trim(), took, outcome, stats, result.reason)

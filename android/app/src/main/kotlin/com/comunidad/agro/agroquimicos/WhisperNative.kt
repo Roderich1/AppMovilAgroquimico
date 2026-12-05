@@ -30,9 +30,15 @@ object WhisperNative {
     external fun newJob(): Long
     external fun cancelJob(job: Long)
     external fun freeJob(job: Long)
+    external fun cpuFeatures(): Int
     external fun transcribeJob(
         context: Long, audio: FloatArray, prompt: String?, threads: Int,
         noSpeech: FloatArray, beam: Int, job: Long, preview: Boolean, boundPrompt: Boolean,
+    ): String?
+    external fun transcribeJobTimed(
+        context: Long, audio: FloatArray, prompt: String?, threads: Int,
+        noSpeech: FloatArray, beam: Int, job: Long, preview: Boolean, boundPrompt: Boolean,
+        timings: LongArray,
     ): String?
     external fun abort()
     external fun transcribe(
