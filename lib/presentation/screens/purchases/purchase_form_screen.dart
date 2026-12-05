@@ -561,6 +561,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
     if (items && state.showVoice && _voice != null) {
       return VoiceFormPanel(
         dictation: _voice!,
+        showProvisional: true,
         docked: true,
         listeningHint: state.personalOwnerId != null
             ? 'Diga producto, cantidad y precio'

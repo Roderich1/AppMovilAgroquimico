@@ -420,11 +420,12 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     );
     if (measureTimings) {
       final interpretationUs = _interpretationUs;
+      final turn = session.snapshot.lastSegmentTurn;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_disposed) return;
         final elapsed = sinceFinish?.elapsedMilliseconds;
         debugPrint(
-          'voz compra: interpretacion_us=$interpretationUs '
+          'voz compra: turno=${turn ?? '-'} interpretacion_us=$interpretationUs '
           'fin_a_campos_ms=${plan.changesNothing ? '-' : elapsed ?? '-'}',
         );
       });
@@ -600,6 +601,7 @@ class VoiceFormPanel extends StatelessWidget {
     this.example,
     this.onClose,
     this.diagnostics,
+    this.showProvisional = false,
     this.docked = false,
   });
 
@@ -615,6 +617,7 @@ class VoiceFormPanel extends StatelessWidget {
   /// Instrumentos de diagnóstico del motor. Sólo los pasa la compilación de
   /// diagnóstico (`AGRO_VOICE_DIAG=true`); en la de presentación es nulo.
   final Widget? diagnostics;
+  final bool showProvisional;
 
   /// Cómo se dicta con este motor, sin nombres técnicos.
   final String? engineHint;
@@ -633,6 +636,7 @@ class VoiceFormPanel extends StatelessWidget {
   /// «Escuchando» y «Procesando tu voz» (láminas I-13 e I-14), en ambos modos.
   Widget _busy(BuildContext context, VoiceFormDictation<dynamic> d) {
     final recording = d.phase == VoiceFormPhase.recording;
+    final provisional = d.session.snapshot.partialText;
     final onInk = recording ? Colors.white : AgroColors.ink;
     final soft = recording ? AgroColors.onInk : AgroColors.muted;
     final cancel = OutlinedButton(
@@ -709,6 +713,20 @@ class VoiceFormPanel extends StatelessWidget {
             ),
           ],
         ),
+        if (recording && showProvisional && provisional.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Texto provisional',
+            style: AgroText.label.copyWith(color: soft),
+          ),
+          Text(
+            provisional,
+            key: const Key('compra-voz-provisional'),
+            style: AgroText.detail.copyWith(color: onInk),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
         const SizedBox(height: 16),
         if (recording && stacked) ...[
           // Letra grande: uno sobre otro, para que «Cancelar» no se parta.

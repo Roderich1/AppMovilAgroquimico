@@ -17,6 +17,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import 'purchase_voice_profile.dart';
 import 'review_discrepancy.dart';
 import 'review_selection.dart';
 
@@ -234,6 +235,20 @@ final class VoiceExperiment {
       : defaultTurnDecoding;
 
   static const defaultTurnDecoding = WholeTurnDecoding.beam5;
+  static const _diagnosticThreads = int.fromEnvironment(
+    'AGRO_VOICE_DIAG_THREADS',
+  );
+  PurchaseVoiceProfile purchaseProfile = PurchaseVoiceProfile(
+    threads:
+        voiceDiagnosticsBuild &&
+            PurchaseVoiceProfile.threadOptions.contains(_diagnosticThreads)
+        ? _diagnosticThreads
+        : 4,
+  );
+  int? availableProcessors;
+  bool? vulkanBuilt;
+  bool? vulkanDisabled;
+  bool? vadPackaged;
 
   /// Variantes que se pueden elegir (las que empaqueta
   /// `fetch_voice_models.sh both`).
@@ -301,6 +316,20 @@ final class SingleTranscriberTurnMetric {
     this.processedAudioMs,
     this.preprocessUs,
     this.threads,
+    this.threadsRequested,
+    this.processors,
+    this.firstPreviewMs,
+    this.previewWaitMs,
+    this.requestedBackend,
+    this.backend,
+    this.fallback,
+    this.audioProfile,
+    this.vadOutcome,
+    this.promptProfile,
+    this.previewIntervalMs,
+    this.memoryPssKb,
+    this.thermal,
+    this.closeToReviewMs,
   });
 
   /// Ancho del haz con que se decodificó (1 = voraz), según el motor.
@@ -336,6 +365,20 @@ final class SingleTranscriberTurnMetric {
   final int? processedAudioMs;
   final int? preprocessUs;
   final int? threads;
+  final int? threadsRequested;
+  final int? processors;
+  final int? firstPreviewMs;
+  final int? previewWaitMs;
+  final int? previewIntervalMs;
+  final int? memoryPssKb;
+  final int? thermal;
+  final int? closeToReviewMs;
+  final String? requestedBackend;
+  final String? backend;
+  final String? fallback;
+  final String? audioProfile;
+  final String? vadOutcome;
+  final String? promptProfile;
 
   /// `stoppedByUser`, `maxDuration`, `error`.
   final String closedBy;
@@ -349,7 +392,14 @@ final class SingleTranscriberTurnMetric {
       'carga=${loadMs}ms inferencia=${inferenceMs}ms cierre=${_safe(closedBy)} '
       'audioProcesadoMs=${processedAudioMs ?? '-'} preprocesoUs=${preprocessUs ?? '-'} hilos=${threads ?? '-'} '
       'haz=$beamSize silencioInicio=${leadingQuietMs ?? '-'}ms '
-      'silencioFin=${trailingQuietMs ?? '-'}ms perdido=${droppedMs}ms';
+      'silencioFin=${trailingQuietMs ?? '-'}ms perdido=${droppedMs}ms '
+      'hilosSolicitados=${threadsRequested ?? '-'} procesadores=${processors ?? '-'} '
+      'backendSolicitado=${_safe(requestedBackend ?? '-')} backend=${_safe(backend ?? '-')} '
+      'recuperacion=${_safe(fallback ?? '-')} audioPerfil=${_safe(audioProfile ?? '-')} '
+      'vad=${_safe(vadOutcome ?? '-')} pista=${_safe(promptProfile ?? '-')} '
+      'previewIntervalMs=${previewIntervalMs ?? '-'} primerTextoMs=${firstPreviewMs ?? '-'} '
+      'previewEsperaMs=${previewWaitMs ?? '-'} cierreARevisionMs=${closeToReviewMs ?? '-'} '
+      'pssKb=${memoryPssKb ?? '-'} termico=${thermal ?? '-'}';
 
   static String _safe(String value) =>
       RegExp(r'^[a-zA-Z0-9_.-]+$').hasMatch(value) ? value : '-';

@@ -6,6 +6,7 @@ import '../../data/app_log.dart';
 import 'local_speech_transcription_adapter.dart'
     show LocalSpeechTranscriptionAdapter;
 import 'native_event_hub.dart';
+import 'purchase_voice_profile.dart';
 import 'speech_transcription_port.dart';
 import 'voice_engine_diagnostics.dart';
 
@@ -32,6 +33,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     EventChannel? event,
     String? variant,
     WholeTurnDecoding? decoding,
+    PurchaseVoiceProfile? evaluation,
     this.maxCapture = defaultMaxCapture,
     this.transcriptionTimeout = defaultTranscriptionTimeout,
   }) : _method =
@@ -43,7 +45,8 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
            event ??
            const EventChannel(LocalSpeechTranscriptionAdapter.eventChannelName),
        _fixedVariant = variant,
-       _fixedDecoding = decoding {
+       _fixedDecoding = decoding,
+       _fixedEvaluation = evaluation {
     _lease = NativeEventHub.attach(
       _event,
       onEvent: _onNativeEvent,
@@ -72,15 +75,14 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
 
   /// Caracteres máximos de la pista del turno entero.
   static const maxHintChars = 400;
-  static const _diagnosticThreads = int.fromEnvironment(
-    'AGRO_VOICE_DIAG_THREADS',
-  );
 
   /// Decodificación del próximo turno: la fijada al crear el puerto (pruebas)
   /// o la de [VoiceExperiment.turnDecoding].
   WholeTurnDecoding get decoding =>
       _fixedDecoding ?? VoiceExperiment.instance.turnDecoding;
   final WholeTurnDecoding? _fixedDecoding;
+  final PurchaseVoiceProfile? _fixedEvaluation;
+  bool _receivingPreview = false;
   final MethodChannel _method;
   final EventChannel _event;
 
@@ -126,6 +128,13 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
           await _method.invokeMapMethod<String, Object?>('describe') ??
           const <String, Object?>{};
       final reviewAvailable = map['reviewAvailable'] as bool? ?? false;
+      if (voiceDiagnosticsBuild) {
+        final experiment = VoiceExperiment.instance;
+        experiment.availableProcessors = (map['processors'] as num?)?.toInt();
+        experiment.vulkanBuilt = map['vulkanCompiled'] as bool?;
+        experiment.vulkanDisabled = map['vulkanDisabled'] as bool?;
+        experiment.vadPackaged = map['vadPresent'] as bool?;
+      }
       final variants =
           (map['reviewVariants'] as List?)?.whereType<String>().toList() ??
           const <String>[];
@@ -189,6 +198,12 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         ? request.maxTurnDuration
         : maxCapture;
     _variantInUse = variant;
+    final profile =
+        _fixedEvaluation ??
+        (voiceDiagnosticsBuild
+            ? VoiceExperiment.instance.purchaseProfile
+            : const PurchaseVoiceProfile());
+    _receivingPreview = profile.previewMs > 0;
     try {
       final reply = await _method.invokeMethod<String>('start', {
         'gen': generation,
@@ -198,15 +213,15 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         // admite (n_text_ctx / 2 − 1); más allá recorta el principio en
         // silencio. ~2,4 caracteres por token con nombres de productos
         // (medido en HOST, 2026-11-10): 400 caracteres ≈ 170 tokens.
-        'hints': LocalSpeechTranscriptionAdapter.hintText(
-          request.hints,
-          maxChars: maxHintChars,
-        ),
+        'hints': profile.catalogHints
+            ? purchaseEvaluationHint(request.hints, generation)
+            : LocalSpeechTranscriptionAdapter.hintText(
+                request.hints,
+                maxChars: maxHintChars,
+              ),
         'beamSize': decoding.beamSize,
-        if (voiceDiagnosticsBuild &&
-            _diagnosticThreads >= 1 &&
-            _diagnosticThreads <= 4)
-          'wholeThreads': _diagnosticThreads,
+        ...profile.nativeSettings,
+        if (voiceDiagnosticsBuild) 'wholeCollectResources': true,
         'review': false,
         'turnMaxMs': maxCapture.inMilliseconds,
         'turnTimeoutMs': transcriptionTimeout.inMilliseconds,
@@ -231,6 +246,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   @override
   Future<void> stop() async {
     if (_disposed || !_turnOpen) return;
+    _receivingPreview = false;
     _armStopGuard();
     try {
       await _method.invokeMethod<void>('stop', {'gen': _generation});
@@ -315,12 +331,19 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
               const TranscriptionStageChanged(TranscriptionStage.listening),
             );
           case 'processing':
+            _receivingPreview = false;
             _emit(
               const TranscriptionStageChanged(TranscriptionStage.processing),
             );
         }
 
+      case 'partial':
+        if (_receivingPreview) {
+          final text = map['text'] as String? ?? '';
+          _emit(TranscriptionPartial(text, elapsed: _elapsed));
+        }
       case 'turnText':
+        _receivingPreview = false;
         final outcome = map['outcome'] as String? ?? 'error';
         final text = (map['text'] as String?)?.trim() ?? '';
         final info =
@@ -391,13 +414,36 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
       processedAudioMs: (info['processedAudioMs'] as num?)?.round(),
       preprocessUs: (info['preprocessUs'] as num?)?.round(),
       threads: (info['threads'] as num?)?.round(),
+      threadsRequested: (info['threadsRequested'] as num?)?.round(),
+      processors: (info['processors'] as num?)?.round(),
+      firstPreviewMs: (info['firstPreviewMs'] as num?)?.round(),
+      previewWaitMs: (info['previewWaitMs'] as num?)?.round(),
+      previewIntervalMs: (info['previewIntervalMs'] as num?)?.round(),
+      memoryPssKb: (info['memoryPssKb'] as num?)?.round(),
+      thermal: (info['thermal'] as num?)?.round(),
+      closeToReviewMs: (info['closeToReviewMs'] as num?)?.round(),
+      requestedBackend: info['requestedBackend'] as String?,
+      backend: info['effectiveBackend'] as String?,
+      fallback: info['fallback'] as String?,
+      audioProfile: info['audioProfile'] as String?,
+      vadOutcome: info['vadOutcome'] as String?,
+      promptProfile: info['promptProfile'] as String?,
       closedBy: info['closedBy'] as String? ?? '-',
       beamSize: (info['beamSize'] as num?)?.round() ?? 1,
       leadingQuietMs: _quiet(info['leadingQuietMs']),
       trailingQuietMs: _quiet(info['trailingQuietMs']),
       droppedMs: asInt(info['droppedMs']),
     );
-    VoiceExperiment.instance.noteTurn(metric);
+    final experiment = VoiceExperiment.instance;
+    experiment.noteTurn(metric);
+    if (metric.fallback == 'vulkan-init' ||
+        metric.fallback == 'vulkan-inference' ||
+        metric.fallback == 'vulkan-disabled') {
+      experiment.vulkanDisabled = true;
+      experiment.purchaseProfile = experiment.purchaseProfile.copyWith(
+        vulkan: false,
+      );
+    }
     // Sólo códigos y tiempos; nunca el texto.
     AppLog.info(metric.logLine);
   }
