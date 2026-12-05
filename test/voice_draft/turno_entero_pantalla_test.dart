@@ -1,4 +1,5 @@
 import 'package:agroquimicos/presentation/voice/voice_turn_experiment.dart';
+import 'package:agroquimicos/voice/port/whole_turn_profile.dart';
 import 'package:agroquimicos/voice/port/voice_engine_diagnostics.dart';
 import 'package:agroquimicos/voice/session/voice_session_controller.dart';
 import 'package:agroquimicos/voice/ui/voice_capture_screen.dart';
@@ -8,13 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../voice/support/fake_speech_transcription_port.dart';
 
 /// Tarjeta de diagnóstico de la compra en turno entero: sólo aparece en la
-/// compilación de diagnóstico, el selector de modelo elige la variante del
-/// próximo turno y las métricas se muestran sin texto. (El interruptor del
-/// experimento ya no existe: la compra usa siempre el turno entero.)
+/// compilación de diagnóstico y las métricas se muestran sin texto.
 void main() {
   setUp(() {
     VoiceExperiment.instance.reset();
-    VoiceExperiment.instance.turnVariant = 'base';
+    VoiceExperiment.instance.wholeTurnProfile = const WholeTurnProfile();
     VoiceExperiment.instance.clearTurnMetrics();
   });
 
@@ -22,8 +21,8 @@ void main() {
     home: Scaffold(body: SingleChildScrollView(child: child)),
   );
 
-  testWidgets('la tarjeta sólo aparece en diagnóstico; el selector cambia la '
-      'variante y las métricas se listan sin texto', (tester) async {
+  testWidgets('la tarjeta sólo aparece en diagnóstico; el selector cambia el '
+      'perfil y las métricas se listan sin texto', (tester) async {
     final session = VoiceSessionController(port: FakeSpeechTranscriptionPort());
     addTearDown(session.dispose);
 
@@ -61,12 +60,17 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Whisper small'));
-    await tester.pump();
-    expect(VoiceExperiment.instance.turnVariant, 'small');
-    await tester.tap(find.text('Whisper base'));
-    await tester.pump();
-    expect(VoiceExperiment.instance.turnVariant, 'base');
+    await tester.tap(find.byKey(const Key('voz-experimento-opciones')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('voz-experimento-hilos')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('6 hilos').last);
+    await tester.pumpAndSettle();
+    expect(VoiceExperiment.instance.wholeTurnProfile.threads, 6);
+    expect(find.text('Whisper base'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('voz-experimento-opciones')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('voz-experimento-borrar-metricas')));
     await tester.pump();

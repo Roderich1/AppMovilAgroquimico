@@ -232,6 +232,85 @@ Resolution resolveName(String heard, List<CatalogEntry> entries) {
   );
 }
 
+/// En Compra, resuelve una variante fonética completa del nombre. Para una
+/// edición adicional exige un token literal de anclaje y un prefijo estable.
+/// El orden, el número de tokens y las cifras comerciales son significativos.
+Resolution? resolveProductPronunciation(
+  String heard,
+  List<CatalogEntry> entries,
+) {
+  final target = canonicalTokens(heard);
+  if (target.isEmpty) return null;
+  final phonetic = target.map(_phoneticWord).toList(growable: false);
+  final candidates = [
+    for (final entry in entries)
+      if (_matchesPronunciation(target, phonetic, canonicalTokens(entry.name)))
+        entry,
+  ];
+  if (candidates.length == 1) {
+    return Resolution._(
+      ResolutionState.resolved,
+      heard,
+      candidates.single,
+      const [],
+    );
+  }
+  if (candidates.isEmpty) return null;
+  return Resolution._(ResolutionState.ambiguous, heard, null, candidates);
+}
+
+final _softC = RegExp(r'c(?=[ei])');
+final _letters = RegExp(r'^[a-z]+$');
+
+String _phoneticWord(String value) => value
+    .replaceAll('v', 'b')
+    .replaceAll('ll', 'y')
+    .replaceAll('z', 's')
+    .replaceAll(_softC, 's');
+
+bool _matchesPronunciation(
+  List<String> target,
+  List<String> phonetic,
+  List<String> name,
+) {
+  if (target.length != name.length) return false;
+  var changed = false;
+  var needsAnchor = false;
+  var hasAnchor = false;
+  for (var i = 0; i < target.length; i++) {
+    final heard = target[i];
+    final registered = name[i];
+    if (heard == registered) {
+      hasAnchor |= _letters.hasMatch(heard);
+      continue;
+    }
+    if (changed ||
+        heard.length < 4 ||
+        registered.length < 4 ||
+        !_letters.hasMatch(heard) ||
+        !_letters.hasMatch(registered)) {
+      return false;
+    }
+    changed = true;
+    final left = phonetic[i];
+    final right = _phoneticWord(registered);
+    if (left == right) continue;
+    // Un plural puede representar otra denominación comercial del catálogo.
+    if (left == '${right}s' || right == '${left}s') return false;
+    // Una edición cerca del final admite terminaciones mal transcritas.
+    // Si cambia el cuerpo del nombre, se conserva la sugerencia manual.
+    final shorter = left.length < right.length ? left.length : right.length;
+    final prefix = shorter > 5 ? shorter - 2 : 3;
+    if (shorter < prefix ||
+        !left.startsWith(right.substring(0, prefix)) ||
+        _distance(left, right, 1) != 1) {
+      return false;
+    }
+    needsAnchor = true;
+  }
+  return changed && (!needsAnchor || hasAnchor);
+}
+
 /// Parecido suficiente para **proponer** una opción, nunca para elegirla:
 /// todas las palabras dichas aparecen en el nombre (o al revés), cada una igual
 /// o a una distancia de edición pequeña.

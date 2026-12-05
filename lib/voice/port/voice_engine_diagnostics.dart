@@ -17,6 +17,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import 'whole_turn_profile.dart';
 import 'review_discrepancy.dart';
 import 'review_selection.dart';
 
@@ -24,6 +25,18 @@ import 'review_selection.dart';
 /// cualquier otra compilación el inspector no guarda nada y la vista no
 /// existe.
 const voiceDiagnosticsBuild = bool.fromEnvironment('AGRO_VOICE_DIAG');
+
+bool _rawQaEnabled = false;
+
+/// Sólo la inicialización de una instalación aislada puede habilitar la vista.
+bool get voiceRawQaEnabled => _rawQaEnabled;
+
+void configureVoiceRawQa({required bool isolated}) {
+  _rawQaEnabled =
+      isolated &&
+      voiceDiagnosticsBuild &&
+      const bool.fromEnvironment('AGRO_VOICE_RAW_QA');
+}
 
 /// Diagnóstico activo: la compilación de diagnóstico o, sólo en pruebas, la
 /// habilitación explícita de [VoiceExperiment.debugAllowOutsideDiagnostics].
@@ -225,9 +238,30 @@ final class VoiceExperiment {
   /// Decodificación del turno entero. Desde el 2026-11-10, haz de 5 a
   /// temperatura 0 y sin reintentos; la anterior ([WholeTurnDecoding.greedy])
   /// queda para volver atrás.
-  WholeTurnDecoding turnDecoding = defaultTurnDecoding;
+  WholeTurnDecoding turnDecoding = voiceDiagnosticsBuild
+      ? switch (const int.fromEnvironment('AGRO_VOICE_DIAG_BEAM')) {
+          1 => WholeTurnDecoding.greedy,
+          2 => WholeTurnDecoding.beam2,
+          3 => WholeTurnDecoding.beam3,
+          _ => defaultTurnDecoding,
+        }
+      : defaultTurnDecoding;
 
   static const defaultTurnDecoding = WholeTurnDecoding.beam5;
+  static const _diagnosticThreads = int.fromEnvironment(
+    'AGRO_VOICE_DIAG_THREADS',
+  );
+  WholeTurnProfile wholeTurnProfile = WholeTurnProfile(
+    threads:
+        voiceDiagnosticsBuild &&
+            WholeTurnProfile.threadOptions.contains(_diagnosticThreads)
+        ? _diagnosticThreads
+        : 4,
+  );
+  int? availableProcessors;
+  bool? vulkanBuilt;
+  bool? vulkanDisabled;
+  bool? vadPackaged;
 
   /// Variantes que se pueden elegir (las que empaqueta
   /// `fetch_voice_models.sh both`).
@@ -238,6 +272,14 @@ final class VoiceExperiment {
   final List<SingleTranscriberTurnMetric> turnMetrics = [];
 
   static const maxTurnMetrics = 50;
+
+  bool captureRawQa = false;
+  ({int turn, String text})? lastRawQa;
+
+  void recordRawQa(int turn, String? text) {
+    if (!voiceRawQaEnabled || !captureRawQa) return;
+    lastRawQa = text == null ? null : (turn: turn, text: text);
+  }
 
   void noteTurn(SingleTranscriberTurnMetric metric) {
     turnMetrics.add(metric);
@@ -253,14 +295,22 @@ final class VoiceExperiment {
     policyB = false;
     debugAllowOutsideDiagnostics = false;
     comparisonHints = const {};
+    captureRawQa = false;
+    lastRawQa = null;
   }
 }
 
 /// Cómo decodifica Whisper el turno entero. Idioma `es`, sin traducción,
-/// temperatura 0 y sin reintentos en las dos; sólo cambia el ancho del haz.
+/// temperatura 0 y sin reintentos; sólo cambia el ancho del haz.
 enum WholeTurnDecoding {
   /// Voraz: lo que se usó hasta el 2026-11-10 (y la revisión por frases).
   greedy(1, 'voraz'),
+
+  /// Comparación en una compilación de diagnóstico.
+  beam2(2, 'haz2'),
+
+  /// Comparación en una compilación de diagnóstico.
+  beam3(3, 'haz3'),
 
   /// Búsqueda en haz de ancho 5.
   beam5(5, 'haz5');
@@ -289,6 +339,23 @@ final class SingleTranscriberTurnMetric {
     this.leadingQuietMs,
     this.trailingQuietMs,
     this.droppedMs = 0,
+    this.processedAudioMs,
+    this.preprocessUs,
+    this.threads,
+    this.threadsRequested,
+    this.processors,
+    this.firstPreviewMs,
+    this.previewWaitMs,
+    this.requestedBackend,
+    this.backend,
+    this.fallback,
+    this.audioProfile,
+    this.vadOutcome,
+    this.promptProfile,
+    this.previewIntervalMs,
+    this.memoryPssKb,
+    this.thermal,
+    this.closeToReviewMs,
   });
 
   /// Ancho del haz con que se decodificó (1 = voraz), según el motor.
@@ -321,6 +388,23 @@ final class SingleTranscriberTurnMetric {
   final int? speechDbfs;
   final int loadMs;
   final int inferenceMs;
+  final int? processedAudioMs;
+  final int? preprocessUs;
+  final int? threads;
+  final int? threadsRequested;
+  final int? processors;
+  final int? firstPreviewMs;
+  final int? previewWaitMs;
+  final int? previewIntervalMs;
+  final int? memoryPssKb;
+  final int? thermal;
+  final int? closeToReviewMs;
+  final String? requestedBackend;
+  final String? backend;
+  final String? fallback;
+  final String? audioProfile;
+  final String? vadOutcome;
+  final String? promptProfile;
 
   /// `stoppedByUser`, `maxDuration`, `error`.
   final String closedBy;
@@ -332,8 +416,16 @@ final class SingleTranscriberTurnMetric {
       'audio=${audioMs}ms habla=${speechMs}ms '
       'nivelHabla=${speechDbfs == null ? '-' : '${speechDbfs}dBFS'} '
       'carga=${loadMs}ms inferencia=${inferenceMs}ms cierre=${_safe(closedBy)} '
+      'audioProcesadoMs=${processedAudioMs ?? '-'} preprocesoUs=${preprocessUs ?? '-'} hilos=${threads ?? '-'} '
       'haz=$beamSize silencioInicio=${leadingQuietMs ?? '-'}ms '
-      'silencioFin=${trailingQuietMs ?? '-'}ms perdido=${droppedMs}ms';
+      'silencioFin=${trailingQuietMs ?? '-'}ms perdido=${droppedMs}ms '
+      'hilosSolicitados=${threadsRequested ?? '-'} procesadores=${processors ?? '-'} '
+      'backendSolicitado=${_safe(requestedBackend ?? '-')} backend=${_safe(backend ?? '-')} '
+      'recuperacion=${_safe(fallback ?? '-')} audioPerfil=${_safe(audioProfile ?? '-')} '
+      'vad=${_safe(vadOutcome ?? '-')} pista=${_safe(promptProfile ?? '-')} '
+      'previewIntervalMs=${previewIntervalMs ?? '-'} primerTextoMs=${firstPreviewMs ?? '-'} '
+      'previewEsperaMs=${previewWaitMs ?? '-'} cierreARevisionMs=${closeToReviewMs ?? '-'} '
+      'pssKb=${memoryPssKb ?? '-'} termico=${thermal ?? '-'}';
 
   static String _safe(String value) =>
       RegExp(r'^[a-zA-Z0-9_.-]+$').hasMatch(value) ? value : '-';

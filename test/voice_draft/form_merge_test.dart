@@ -33,6 +33,104 @@ void main() {
     nextLineId: 100,
   );
 
+  test('Compra no incorpora otra línea cuando el producto de la repetición queda por revisar', () {
+    final snapshot = form(
+      lines: [line(1, product: herbicida, quantity: 3000, price: 1900)],
+    );
+    final result = plan(
+      snapshot,
+      VoiceProposal(
+        lines: [
+          ProposedLine(
+            {
+              'product': const ProposedValue(
+                null,
+                display: 'Nombre sin confirmar',
+                review: VoiceReview('Elija el producto.'),
+              ),
+              'quantity': v(3000),
+              'price': v(1800),
+            },
+            matchPurchase: true,
+            compatiblePurchaseProducts: {herbicida},
+          ),
+        ],
+      ),
+    );
+    expect(result.newLines, isEmpty);
+    expect(result.changes, isEmpty);
+    expect(result.hasPending, isTrue);
+    expect(result.lineTargets, [null]);
+    expect(result.purchaseLines.single.existing.single.id, 1);
+  });
+
+  test(
+    'Compra pide elegir antes de añadir una repetición con precio editado',
+    () {
+      final snapshot = form(
+        lines: [line(1, product: herbicida, quantity: 3000, price: 1900)],
+      );
+      final fields = {
+        'product': v(herbicida),
+        'quantity': v(3000),
+        'price': v(1800),
+      };
+      final repeat = plan(
+        snapshot,
+        VoiceProposal(lines: [ProposedLine(fields, matchPurchase: true)]),
+      );
+      expect(repeat.newLines, isEmpty);
+      expect(repeat.changes, isEmpty);
+      expect(repeat.purchaseLines.single.existing.single.id, 1);
+      expect(repeat.purchaseLines.single.proposal.fields['price']?.value, 1800);
+    },
+  );
+
+  test('Compra separa la repetición detectada dentro del mismo turno', () {
+    final snapshot = form(lines: [line(1)]);
+    final fields = {
+      'product': v(herbicida),
+      'quantity': v(3000),
+      'price': v(1800),
+    };
+    final result = plan(
+      snapshot,
+      VoiceProposal(
+        lines: [
+          ProposedLine(fields, matchPurchase: true),
+          ProposedLine(fields, matchPurchase: true),
+        ],
+      ),
+    );
+    expect(result.newLines, isEmpty);
+    expect(result.lineTargets, [1, null]);
+    expect(result.purchaseLines.single.existing.single.id, 1);
+  });
+
+  test(
+    'Compra conserva una repetición idéntica y permite decir otra línea',
+    () {
+      final snapshot = form(
+        lines: [line(1, product: herbicida, quantity: 3000, price: 1900)],
+      );
+      final fields = {
+        'product': v(herbicida),
+        'quantity': v(3000),
+        'price': v(1900),
+      };
+      final repeat = plan(
+        snapshot,
+        VoiceProposal(lines: [ProposedLine(fields, matchPurchase: true)]),
+      );
+      expect(repeat.changesNothing, isTrue);
+      final another = plan(
+        snapshot,
+        VoiceProposal(lines: [ProposedLine(fields, explicitAddition: true)]),
+      );
+      expect(another.newLines.single.values['product'], herbicida);
+    },
+  );
+
   group('campos', () {
     test('vacío + valor inequívoco → se completa', () {
       final p = plan(

@@ -1,4 +1,5 @@
 import 'package:agroquimicos/voice/port/local_speech_transcription_adapter.dart';
+import 'package:agroquimicos/voice/port/whole_turn_profile.dart';
 import 'package:agroquimicos/voice/port/speech_transcription_port.dart';
 import 'package:agroquimicos/voice/port/voice_engine_diagnostics.dart';
 import 'package:agroquimicos/voice/port/whole_turn_transcription_adapter.dart';
@@ -31,7 +32,10 @@ void main() {
     VoiceExperiment.instance.turnVariant = 'base';
   });
 
-  WholeTurnTranscriptionAdapter build({String? variant}) {
+  WholeTurnTranscriptionAdapter build({
+    String? variant,
+    WholeTurnProfile? evaluation,
+  }) {
     calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(method, (call) async {
       calls.add(call);
@@ -56,7 +60,10 @@ void main() {
       };
     });
     addTearDown(() => messenger.setMockMethodCallHandler(method, null));
-    final adapter = WholeTurnTranscriptionAdapter(variant: variant);
+    final adapter = WholeTurnTranscriptionAdapter(
+      variant: variant,
+      evaluation: evaluation,
+    );
     addTearDown(adapter.dispose);
     return adapter;
   }
@@ -100,6 +107,84 @@ void main() {
     expect(adapter.engineId, singleTranscriberTurnEngineId);
     expect(adapter.listensAcrossPauses, isTrue);
   });
+
+  test(
+    'vista previa aislada con perfil completo y descarte al terminar',
+    () async {
+      final adapter = build(
+        variant: 'small',
+        evaluation: const WholeTurnProfile(
+          threads: 8,
+          previewMs: 1200,
+          vad: true,
+          vulkan: true,
+          catalogHints: true,
+          briefContext: true,
+        ),
+      );
+      final events = <TranscriptionEvent>[];
+      final sub = adapter.events.listen(events.add);
+      addTearDown(sub.cancel);
+      await adapter.start(request);
+      expect(startArgs()['wholeThreads'], 8);
+      expect(startArgs()['previewIntervalMs'], 1200);
+      expect(startArgs()['wholeVad'], true);
+      expect(startArgs()['wholeVulkan'], true);
+      expect(startArgs()['wholeBriefContext'], true);
+      expect(startArgs().containsKey('wholeCompactPauses'), isFalse);
+      expect(startArgs()['hints'], startsWith('bolivianos, dólares'));
+      native({'gen': gen(), 'type': 'partial', 'text': 'dos'});
+      native({'gen': gen(), 'type': 'partial', 'text': 'dos litros'});
+      await pumpEventQueue();
+      expect(events.whereType<TranscriptionPartial>().map((e) => e.text), [
+        'dos',
+        'dos litros',
+      ]);
+      expect(events.whereType<TranscriptionSegment>(), isEmpty);
+      await adapter.stop();
+      native({'gen': gen(), 'type': 'partial', 'text': 'tardío'});
+      native({
+        'gen': gen(),
+        'type': 'turnText',
+        'outcome': 'ok',
+        'text': 'dos litros',
+        'info': {
+          ...info(variant: 'small'),
+          'effectiveBackend': 'cpu',
+          'threads': 6,
+          'threadsRequested': 8,
+        },
+      });
+      native({'gen': gen(), 'type': 'ended', 'reason': 'stoppedByUser'});
+      await pumpEventQueue();
+      expect(events.whereType<TranscriptionPartial>(), hasLength(2));
+      expect(
+        events.whereType<TranscriptionSegment>().single.text,
+        'dos litros',
+      );
+      expect(VoiceExperiment.instance.turnMetrics.single.threadsRequested, 8);
+      expect(VoiceExperiment.instance.turnMetrics.single.threads, 6);
+      expect(VoiceExperiment.instance.turnMetrics.single.backend, 'cpu');
+    },
+  );
+
+  test(
+    'pista rotativa conserva las unidades y da acceso a distintos nombres',
+    () {
+      final names = [
+        for (var i = 0; i < 70; i++) 'Producto agrícola especial $i',
+      ];
+      final first = wholeTurnEvaluationHint(names, 0);
+      final sorted = [...names]..sort();
+      final last = wholeTurnEvaluationHint(names, sorted.indexOf(names[62]));
+      expect(first, startsWith('bolivianos, dólares'));
+      expect(last, contains('precio unitario'));
+      expect(last, contains('Producto agrícola especial 62'));
+      expect(first, isNot(last));
+      expect(first.length, lessThanOrEqualTo(400));
+      expect(last.length, lessThanOrEqualTo(400));
+    },
+  );
 
   test('la disponibilidad depende de que la variante elegida esté en el '
       'APK; el modelo informado es el de esa variante', () async {
@@ -254,6 +339,47 @@ void main() {
         TranscriptionEndReason.timeout,
       );
       expect(VoiceExperiment.instance.turnMetrics.single.outcome, 'aborted');
+    },
+  );
+
+  test(
+    'silencio digital al tope: informa sin coincidencia y conserva métricas',
+    () async {
+      final adapter = build();
+      final events = <TranscriptionEvent>[];
+      adapter.events.listen(events.add);
+      await adapter.start(request);
+      native({'type': 'stage', 'gen': gen(), 'stage': 'listening'});
+      native({
+        'type': 'turnText',
+        'gen': gen(),
+        'text': '',
+        'ms': 0,
+        'outcome': 'noSignal',
+        'info': {
+          ...info(),
+          'audioMs': 30000,
+          'processedAudioMs': 0,
+          'preprocessUs': 150,
+          'threads': 4,
+          'inferenceMs': 0,
+          'closedBy': 'maxDuration',
+        },
+      });
+      native({'type': 'ended', 'gen': gen(), 'reason': 'noSignal'});
+      await Future<void>.delayed(Duration.zero);
+      expect(events.whereType<TranscriptionSegment>(), isEmpty);
+      expect(events.whereType<TranscriptionTimeout>(), isEmpty);
+      expect(events.whereType<TranscriptionNoMatch>(), hasLength(1));
+      expect(
+        events.whereType<TranscriptionTurnEnded>().single.reason,
+        TranscriptionEndReason.noMatch,
+      );
+      final metric = VoiceExperiment.instance.turnMetrics.single;
+      expect(metric.processedAudioMs, 0);
+      expect(metric.preprocessUs, 150);
+      expect(metric.threads, 4);
+      expect(metric.audioMs, 30000);
     },
   );
 

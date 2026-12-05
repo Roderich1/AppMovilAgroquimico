@@ -7,7 +7,10 @@
 #   powershell -File tool/voice_local/synth_reference_audio.ps1 <carpeta-salida>
 #
 # Escribe <id>_<voz>.wav en 16 kHz, mono, 16 bits (ffmpeg en el PATH).
-param([Parameter(Mandatory = $true)][string]$OutDir)
+param(
+  [Parameter(Mandatory = $true)][string]$OutDir,
+  [string]$PhrasesFile = (Join-Path $PSScriptRoot 'reference_phrases.tsv')
+)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
@@ -26,7 +29,7 @@ function Await($op, [Type]$type) {
 
 $synth = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
 $voices = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices | Where-Object { $_.Language -like 'es-*' }
-$phrases = Get-Content (Join-Path $PSScriptRoot 'reference_phrases.tsv') -Encoding UTF8 |
+$phrases = Get-Content -LiteralPath $PhrasesFile -Encoding UTF8 |
   Where-Object { $_ -and -not $_.StartsWith('#') }
 
 foreach ($voice in $voices) {

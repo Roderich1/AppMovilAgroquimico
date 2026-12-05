@@ -1,6 +1,7 @@
 import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/presentation/widgets/forms/adaptive_entity_picker.dart';
+import 'package:agroquimicos/voice/port/speech_transcription_port.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,14 +32,20 @@ void main() {
   Future<({AppDatabase database, ProviderContainer c})> open(
     WidgetTester tester,
     String name,
-    List<FakeTurn> script,
-  ) async {
+    List<FakeTurn> script, {
+    bool includeCalcio = false,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(800, 3600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final s = await activatedHousehold(tester, name);
     await tester.runAsync(
       () => s.household.repo.addSupplier(name: 'Agro Norte'),
     );
+    if (includeCalcio) {
+      await tester.runAsync(
+        () => s.household.repo.addProduct(name: 'Calcio Marino'),
+      );
+    }
     port = FakeSpeechTranscriptionPort(script: script, repeatLast: false);
     final c = await pumpModeApp(
       tester,
@@ -238,6 +245,27 @@ void main() {
     expect(allocations, hasLength(1));
   });
 
+  testWidgets(
+    'un total contradictorio mantiene los campos y muestra la revisión',
+    (tester) async {
+      final w = await open(tester, 'u-producto-total', [
+        const FakeTurn(
+          segment:
+              'Compré Glifosato, dos litros a doce bolivianos por litro '
+              'por un total de veinticinco bolivianos',
+          endsOnStop: true,
+        ),
+      ]);
+      await tapKey(tester, 'compra-completar-voz');
+      await dictate(tester);
+      expect(await picked(tester, 'Producto'), 'Glifosato');
+      expect(await text(tester, 'Cantidad comprada'), '2');
+      expect(await text(tester, 'Precio por L'), '');
+      expect(find.textContaining('dos importes que no cuadran'), findsWidgets);
+      expect(await count(tester, w.database, 'purchases'), 0);
+    },
+  );
+
   testWidgets('mixto: el producto elegido a mano y cantidad y precio '
       'dictados (nombrando el producto) completan la misma línea, sin otra', (
     tester,
@@ -298,6 +326,33 @@ void main() {
     expect(await continueEnabled(tester), isTrue);
   });
 
+  testWidgets('procesar el dictado muestra un estado estático', (tester) async {
+    await open(tester, 'processing-state', [
+      const FakeTurn(segment: full, endsOnStop: true),
+    ]);
+    await tapKey(tester, 'compra-completar-voz');
+    await tapKey(tester, 'voz-hablar');
+    expect(find.text('Escuchando'), findsOneWidget);
+
+    port.emitForTest(
+      const TranscriptionStageChanged(TranscriptionStage.processing),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Procesando tu voz'), findsOneWidget);
+    expect(find.byIcon(Icons.hourglass_top), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('voz-panel')),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
+    await tapKey(tester, 'voz-cancelar-dictado');
+    expect(port.microphoneReleased, isTrue);
+  });
+
   testWidgets('edición manual mientras se procesa: el resultado tardío no '
       'pisa lo editado', (tester) async {
     await open(tester, 'u-edicion', [
@@ -316,8 +371,9 @@ void main() {
     expect(await text(tester, 'Cantidad comprada'), '10');
   });
 
-  testWidgets('producto repetido: no se suma ni se fusiona; la línea nueva '
-      'queda con el producto por revisar', (tester) async {
+  testWidgets('producto repetido: se pide elegir antes de crear otra línea', (
+    tester,
+  ) async {
     await open(tester, 'u-repetido', [
       const FakeTurn(segment: full, endsOnStop: true),
     ]);
@@ -327,24 +383,91 @@ void main() {
     await settle(tester);
     await tapKey(tester, 'compra-completar-voz');
     await dictate(tester);
-    expect(lineCount(), 2);
+    expect(lineCount(), 1);
     expect(
       await text(tester, 'Cantidad comprada'),
       '3',
       reason: 'línea 1 intacta',
     );
-    expect(await text(tester, 'Cantidad comprada', 1), '10');
-    expect(await picked(tester, 'Producto', 1), isNull);
-    expect(
-      reachable(find.byKey(const Key('voz-revisar-product@2'))),
-      findsOneWidget,
-    );
-    // En la tarjeta de la línea 2 también, con «Elegir otro» para escribirlo.
+    expect(await text(tester, 'Precio por L'), '40');
     await closePurchaseLine(tester);
-    expect(find.byKey(const Key('voz-revisar-product@2')), findsOneWidget);
-    expect(find.byKey(const Key('voz-escribir-product@2')), findsOneWidget);
+    expect(find.text('Revisar la línea existente'), findsOneWidget);
     expect(await continueEnabled(tester), isFalse);
+    await tester.tap(find.text('Añadir otra línea'));
+    await settle(tester);
+    expect(lineCount(), 2);
+    expect(await picked(tester, 'Producto', 1), 'Glifosato');
+    expect(await text(tester, 'Cantidad comprada', 1), '10');
+    expect(await text(tester, 'Precio por L', 0), '40');
   });
+
+  for (final decision in [
+    'Revisar la línea existente',
+    'Añadir otra línea',
+    'Descartar la propuesta',
+    'Deshacer último dictado',
+  ]) {
+    testWidgets(
+      'repetición con nombre por revisar y precio corregido · $decision',
+      (tester) async {
+        final w = await open(tester, 'repeticion-$decision', const [
+          FakeTurn(
+            segment: 'Compré tres litros de Calcio Marino a 18 bolivianos por litro, proveedor Agro Norte, todo para Hermana',
+            endsOnStop: true,
+          ),
+          FakeTurn(
+            segment: 'Compré tres litros de Calcio Mareno a 18 bolivianos por litro, todo para Hermana',
+            endsOnStop: true,
+          ),
+        ], includeCalcio: true);
+        await tapKey(tester, 'compra-completar-voz');
+        await dictate(tester);
+        expect(await text(tester, 'Precio por L'), '18');
+        await enter(tester, 'Precio por L', '19');
+        await closePurchaseLine(tester);
+        await tapKey(tester, 'voz-dictar-mas');
+        await dictate(tester);
+        await closePurchaseLine(tester);
+        expect(lineCount(), 1);
+        final total = find.byKey(const Key('purchase-items-total'));
+        expect(tester.widget<Text>(total).data, contains('57,00'));
+        expect(await continueEnabled(tester), isFalse);
+        await tester.ensureVisible(find.text(decision));
+        await tester.tap(find.text(decision));
+        await settle(tester);
+        expect(find.textContaining('Propuesta pendiente'), findsNothing);
+        if (decision == 'Añadir otra línea') {
+          expect(lineCount(), 2);
+          expect(tester.widget<Text>(total).data, contains('57,00'));
+          await choose(tester, 'Producto', 'Calcio Marino', 1);
+          await closePurchaseLine(tester);
+          expect(lineCount(), 2);
+          expect(tester.widget<Text>(total).data, contains('111,00'));
+          await tapKey(tester, 'purchase-continue');
+          await tester.tap(find.byKey(const Key('purchase-paid-no')));
+          await settle(tester);
+          final confirm = find.byKey(const Key('purchase-confirm'));
+          await tester.tap(confirm);
+          await tester.tap(confirm);
+          await settle(tester);
+          expect(await count(tester, w.database, 'purchases'), 1);
+          expect(await count(tester, w.database, 'purchase_items'), 2);
+          return;
+        } else {
+          expect(lineCount(), 1);
+          if (decision == 'Revisar la línea existente') {
+            expect(await continueEnabled(tester), isFalse);
+            await tapKey(tester, 'voz-mantener-price@1');
+          }
+          expect(await text(tester, 'Precio por L'), '19');
+          await closePurchaseLine(tester);
+          expect(tester.widget<Text>(total).data, contains('57,00'));
+          expect(await continueEnabled(tester), isTrue);
+        }
+        expect(await count(tester, w.database, 'purchases'), 0);
+      },
+    );
+  }
 
   testWidgets('deshacer el último dictado no pierde una edición posterior', (
     tester,

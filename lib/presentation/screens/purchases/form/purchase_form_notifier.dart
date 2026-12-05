@@ -651,6 +651,7 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
           for (final line in state.lines)
             PurchaseItemDraft(
               productId: line.productId!,
+              allowRepeatedProduct: line.allowRepeatedProduct,
               quantityBase: line.quantityBase,
               currency: line.currency,
               originalUnitPriceMinor: line.priceMinor,
@@ -725,7 +726,10 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
       applySlot(c.slot, c.after);
     }
     for (final n in plan.newLines) {
-      var line = PurchaseLineData(id: n.line);
+      var line = PurchaseLineData(
+        id: n.line,
+        allowRepeatedProduct: n.explicitAddition,
+      );
       if (n.line >= nextLineId) nextLineId = n.line + 1;
       n.values.forEach((field, value) {
         line = _applySlotToLine(line, field, value);

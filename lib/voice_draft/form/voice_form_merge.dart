@@ -21,8 +21,8 @@
 ///   que ya existía o a una línea nueva, que se muestra como añadida.
 /// - Una línea dictada sin producto completa la última línea si ésta tiene
 ///   producto y le falta alguno de esos datos; si no, va a una línea nueva.
-/// - Producto repetido: nunca se suman ni se fusionan líneas por coincidir el
-///   nombre; la línea nueva queda con el producto «por revisar».
+/// - Compra mantiene las repeticiones y líneas ambiguas por decidir fuera
+///   del formulario hasta que se elija un destino.
 /// - Un dictado sin nada aplicable (negación, intención de otra operación,
 ///   ruido) no cambia nada.
 ///
@@ -121,13 +121,25 @@ final class ProposedValue {
 /// Una línea dictada. [anchor] es el campo que identifica la línea (el
 /// producto); puede venir por revisar.
 final class ProposedLine {
-  const ProposedLine(this.fields, {this.anchor = 'product', this.source});
+  const ProposedLine(
+    this.fields, {
+    this.anchor = 'product',
+    this.source,
+    this.matchPurchase = false,
+    this.explicitAddition = false,
+    this.existingLine,
+    this.compatiblePurchaseProducts = const {},
+  });
   final Map<String, ProposedValue> fields;
   final String anchor;
 
   /// Clave de la línea de la sombra de la que sale, si la hay (sólo para la
   /// evidencia de dictado: no cambia cómo se incorpora).
   final int? source;
+  final bool matchPurchase;
+  final bool explicitAddition;
+  final int? existingLine;
+  final Set<int> compatiblePurchaseProducts;
 
   bool get hasAnchor => fields[anchor] != null;
 }
@@ -161,7 +173,12 @@ final class FieldChange {
 /// Una línea que el dictado añade. [line] es su identificador nuevo (lo
 /// asigna quien llama con `nextLineId`).
 final class NewLine {
-  const NewLine(this.line, this.values, {this.repeatOf});
+  const NewLine(
+    this.line,
+    this.values, {
+    this.repeatOf,
+    this.explicitAddition = false,
+  });
   final int line;
 
   /// Valores que se ponen al crearla (sólo los inequívocos).
@@ -169,6 +186,7 @@ final class NewLine {
 
   /// Posición (1…n) de la línea que ya tenía el mismo producto, si lo hay.
   final int? repeatOf;
+  final bool explicitAddition;
 }
 
 /// El dictado dio otro valor para un campo que ya tenía uno.
@@ -195,6 +213,14 @@ final class PendingReview {
   final String? display;
 }
 
+/// Una propuesta de Compra que aún carece de destino en el formulario.
+final class PendingPurchaseLine {
+  const PendingPurchaseLine(this.proposal, this.existing);
+
+  final ProposedLine proposal;
+  final List<LineSnapshot> existing;
+}
+
 /// Resultado de [planVoiceMerge]: lo que el formulario debe aplicar.
 final class MergePlan {
   const MergePlan({
@@ -202,6 +228,7 @@ final class MergePlan {
     this.newLines = const [],
     this.choices = const [],
     this.reviews = const [],
+    this.purchaseLines = const [],
     this.keptEdited = const [],
     this.unchanged = 0,
     this.notices = const [],
@@ -211,6 +238,7 @@ final class MergePlan {
   final List<NewLine> newLines;
   final List<PendingChoice> choices;
   final List<PendingReview> reviews;
+  final List<PendingPurchaseLine> purchaseLines;
 
   /// Campos que la persona editó durante el procesamiento: no se tocan.
   final List<SlotRef> keptEdited;
@@ -221,13 +249,13 @@ final class MergePlan {
 
   /// Línea del formulario a la que fue cada línea propuesta, en el orden de
   /// `VoiceProposal.lines` (la vacía que se usó, la última que se completó o
-  /// la nueva). Sólo informa: no se aplica nada con ella.
-  final List<int> lineTargets;
+  /// la nueva). `null` si todavía se debe elegir un destino.
+  final List<int?> lineTargets;
 
-  bool get changesNothing =>
-      changes.isEmpty && newLines.isEmpty && choices.isEmpty && reviews.isEmpty;
+  bool get changesNothing => changes.isEmpty && newLines.isEmpty && !hasPending;
 
-  bool get hasPending => choices.isNotEmpty || reviews.isNotEmpty;
+  bool get hasPending =>
+      choices.isNotEmpty || reviews.isNotEmpty || purchaseLines.isNotEmpty;
 }
 
 /// Decide cómo se incorpora [proposal] al formulario (ver reglas arriba).
@@ -245,7 +273,9 @@ MergePlan planVoiceMerge({
   final choices = <PendingChoice>[];
   final reviews = <PendingReview>[];
   final kept = <SlotRef>[];
-  final targets = <int>[];
+  final targets = <int?>[];
+  final pendingPurchases = <PendingPurchaseLine>[];
+  final purchaseDestinations = {for (final line in now.lines) line.id: line};
   var unchanged = 0;
   var nextId = nextLineId;
 
@@ -305,6 +335,26 @@ MergePlan planVoiceMerge({
   }
   final usedBlank = <int>{};
 
+  bool resemblesPurchaseLine(ProposedLine pl, LineSnapshot line) {
+    final product = line.fields[pl.anchor];
+    if (!pl.compatiblePurchaseProducts.contains(product)) return false;
+    final candidates = pl.fields[pl.anchor]?.review?.options ?? const [];
+    if (candidates.isNotEmpty) {
+      return candidates.any(
+        (option) => option.enabled && option.value == product,
+      );
+    }
+    final quantity = pl.fields['quantity'];
+    return quantity != null &&
+        !quantity.needsReview &&
+        quantity.value == line.fields['quantity'];
+  }
+
+  void deferPurchaseLine(ProposedLine pl, List<LineSnapshot> matches) {
+    pendingPurchases.add(PendingPurchaseLine(pl, matches));
+    targets.add(null);
+  }
+
   void newLine(ProposedLine pl) {
     final id = nextId++;
     targets.add(id);
@@ -313,7 +363,10 @@ MergePlan planVoiceMerge({
     for (final entry in pl.fields.entries) {
       final p = entry.value;
       final slot = SlotRef.line(id, entry.key);
-      if (entry.key == pl.anchor && !p.needsReview && p.value != null) {
+      if (entry.key == pl.anchor &&
+          !p.needsReview &&
+          p.value != null &&
+          !pl.explicitAddition) {
         final previous = productLine[p.value!];
         if (previous != null) {
           // Producto repetido: no se suma ni se fusiona; se pregunta.
@@ -341,10 +394,32 @@ MergePlan planVoiceMerge({
         values[entry.key] = p.value;
       }
     }
-    newLines.add(NewLine(id, values, repeatOf: repeatOf));
+    newLines.add(
+      NewLine(
+        id,
+        values,
+        repeatOf: repeatOf,
+        explicitAddition: pl.explicitAddition,
+      ),
+    );
+    if (pl.matchPurchase) purchaseDestinations[id] = LineSnapshot(id, values);
   }
 
   for (final pl in proposal.lines) {
+    if (pl.existingLine case final id?) {
+      targets.add(id);
+      if (now.line(id) != null) {
+        pl.fields.forEach(
+          (name, value) => field(SlotRef.line(id, name), value),
+        );
+      }
+      continue;
+    }
+    if (pl.explicitAddition &&
+        (!pl.matchPurchase || pl.fields[pl.anchor]?.needsReview == false)) {
+      newLine(pl);
+      continue;
+    }
     if (pl.hasAnchor) {
       // La primera línea completamente vacía que ya existía antes del turno
       // (p. ej. la línea inicial del formulario) se usa; si no, una nueva.
@@ -357,6 +432,35 @@ MergePlan planVoiceMerge({
           )
           .firstOrNull;
       final anchor = pl.fields[pl.anchor]!;
+      if (pl.matchPurchase) {
+        final populated = purchaseDestinations.values.where(
+          (line) => line.fields[pl.anchor] != null,
+        );
+        final matches = populated.where((line) {
+          return anchor.needsReview
+              ? resemblesPurchaseLine(pl, line)
+              : line.fields[pl.anchor] == anchor.value;
+        }).toList();
+        final identical = matches.where((line) {
+          final prior = now.line(line.id);
+          return prior != null &&
+              pl.fields.entries.every(
+                (entry) =>
+                    !entry.value.needsReview &&
+                    prior.fields[entry.key] == entry.value.value,
+              );
+        }).firstOrNull;
+        if (identical != null) {
+          targets.add(identical.id);
+          unchanged += pl.fields.length;
+          continue;
+        }
+        if (matches.isNotEmpty ||
+            (anchor.needsReview && populated.isNotEmpty)) {
+          deferPurchaseLine(pl, matches);
+          continue;
+        }
+      }
       final repeated =
           !anchor.needsReview &&
           anchor.value != null &&
@@ -368,6 +472,12 @@ MergePlan planVoiceMerge({
           productLine[anchor.value!] = now.lines.indexOf(blank) + 1;
         }
         pl.fields.forEach((name, p) => field(SlotRef.line(blank.id, name), p));
+        if (pl.matchPurchase) {
+          purchaseDestinations[blank.id] = LineSnapshot(blank.id, {
+            for (final entry in pl.fields.entries)
+              if (!entry.value.needsReview) entry.key: entry.value.value,
+          });
+        }
       } else {
         newLine(pl);
       }
@@ -384,6 +494,16 @@ MergePlan planVoiceMerge({
     if (fits) {
       targets.add(last.id);
       pl.fields.forEach((name, p) => field(SlotRef.line(last.id, name), p));
+    } else if (pl.matchPurchase &&
+        purchaseDestinations.values.any(
+          (line) => line.fields[pl.anchor] != null,
+        )) {
+      deferPurchaseLine(
+        pl,
+        purchaseDestinations.values
+            .where((line) => resemblesPurchaseLine(pl, line))
+            .toList(),
+      );
     } else {
       newLine(pl);
     }
@@ -394,6 +514,7 @@ MergePlan planVoiceMerge({
     newLines: newLines,
     choices: choices,
     reviews: reviews,
+    purchaseLines: pendingPurchases,
     keptEdited: kept,
     unchanged: unchanged,
     notices: proposal.notices,

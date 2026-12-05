@@ -8,7 +8,7 @@ import '../../../domain/access/operation_mode.dart';
 import '../../../domain/access/person_roles.dart';
 import '../../../app/operation_mode_controller.dart';
 import '../../../voice/port/voice_engine_diagnostics.dart'
-    show voiceDiagnosticsBuild;
+    show voiceDiagnosticsActive, voiceDiagnosticsBuild;
 import '../../../voice/session/voice_session_controller.dart';
 import '../../../voice_draft/purchase/voice_purchase_draft.dart';
 import '../../../voice_evidence/voice_evidence.dart' show VoiceEvidenceOutcome;
@@ -56,6 +56,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
   late final _formProvider = purchaseFormProvider(Object());
   final _controllers = PurchaseFormControllers();
   VoiceFormDictation<VoicePurchaseDraft>? _voice;
+  int _visibleVoicePending = 0;
   bool _canReadRef = true;
   PurchaseFormState _lastState = PurchaseFormState.initial();
   late final PurchaseFormVoiceAdapter _voiceTarget = PurchaseFormVoiceAdapter(
@@ -86,6 +87,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
         port: ref.read(purchaseSpeechPortFactoryProvider)(),
       ),
       target: _voiceTarget,
+      measureTimings: voiceDiagnosticsActive,
     )..addListener(_onVoice);
     if (!_observingSession) {
       _observingSession = true;
@@ -104,7 +106,11 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
   void _onVoice() {
     if (!mounted) return;
     final v = _voice;
-    if (v != null) _notifier.syncVoiceCompletion(v.completions);
+    if (v == null) return;
+    _notifier.syncVoiceCompletion(v.completions);
+    if (_visibleVoicePending != v.pendingCount) {
+      setState(() => _visibleVoicePending = v.pendingCount);
+    }
   }
 
   Future<void> _pickDate() async {
@@ -560,6 +566,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
     if (items && state.showVoice && _voice != null) {
       return VoiceFormPanel(
         dictation: _voice!,
+        showProvisional: true,
         docked: true,
         listeningHint: state.personalOwnerId != null
             ? 'Diga producto, cantidad y precio'

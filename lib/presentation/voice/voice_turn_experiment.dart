@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../voice/port/whole_turn_profile.dart';
 import '../../voice/port/voice_engine_diagnostics.dart';
 import '../../voice/session/voice_session_controller.dart';
 import '../../voice/session/voice_session_state.dart';
@@ -47,6 +48,10 @@ class _VoiceSingleTranscriberPanelState
         snapshot.status != VoiceSessionStatus.processing;
     final theme = Theme.of(context);
     final metrics = experiment.turnMetrics.reversed.take(6).toList();
+    final profile = experiment.wholeTurnProfile;
+    final processors = experiment.availableProcessors;
+    final supportsVulkan =
+        experiment.vulkanBuilt == true && experiment.vulkanDisabled != true;
     return Card(
       key: const Key('voz-experimento-panel'),
       color: theme.colorScheme.secondaryContainer,
@@ -56,43 +61,157 @@ class _VoiceSingleTranscriberPanelState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Diagnóstico: un solo transcriptor por turno',
+              'Diagnóstico de Compra por voz',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 4),
             Text(
-              'Hablar → Terminar → transcribir todo el turno → revisar y '
-              'corregir → registrar. Un solo modelo por turno; cambie el '
-              'modelo sólo con el micrófono cerrado.',
+              'Whisper Small q5_1 · ${profile.threads} hilos solicitados · '
+              'haz ${experiment.turnDecoding.beamSize} · ${profile.vulkan ? 'Vulkan' : 'CPU'}',
               style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: 8),
-            Text('Modelo del próximo turno', style: theme.textTheme.labelLarge),
-            const SizedBox(height: 4),
-            SegmentedButton<String>(
-              key: const Key('voz-experimento-variante'),
-              segments: const [
-                ButtonSegment(value: 'base', label: Text('Whisper base')),
-                ButtonSegment(value: 'small', label: Text('Whisper small')),
-              ],
-              selected: {experiment.turnVariant},
-              onSelectionChanged: idle
-                  ? (selected) =>
-                        setState(() => experiment.turnVariant = selected.first)
-                  : null,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              experiment.turnDecoding == WholeTurnDecoding.greedy
-                  ? 'Decodificación: voraz (temperatura 0, sin reintentos).'
-                  : 'Decodificación: haz de '
-                        '${experiment.turnDecoding.beamSize} (temperatura 0, '
-                        'sin reintentos).',
-              key: const Key('voz-experimento-decodificacion'),
-              style: theme.textTheme.bodySmall,
-            ),
+            if (idle)
+              ExpansionTile(
+                key: const Key('voz-experimento-opciones'),
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Perfil del próximo dictado'),
+                children: [
+                  DropdownButton<int>(
+                    key: const Key('voz-experimento-hilos'),
+                    value: profile.threads,
+                    isExpanded: true,
+                    items: [
+                      for (final threads in WholeTurnProfile.threadOptions)
+                        DropdownMenuItem(
+                          value: threads,
+                          enabled:
+                              processors == null ||
+                              threads <= processors ||
+                              threads == 4,
+                          child: Text('$threads hilos'),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null)
+                        setState(
+                          () => experiment.wholeTurnProfile = profile.copyWith(
+                            threads: value,
+                          ),
+                        );
+                    },
+                  ),
+                  DropdownButton<WholeTurnDecoding>(
+                    key: const Key('voz-experimento-decodificacion'),
+                    value: experiment.turnDecoding,
+                    isExpanded: true,
+                    items: [
+                      for (final beam in WholeTurnDecoding.values)
+                        DropdownMenuItem(
+                          value: beam,
+                          child: Text('Resultado final · haz ${beam.beamSize}'),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null)
+                        setState(() => experiment.turnDecoding = value);
+                    },
+                  ),
+                  DropdownButton<int>(
+                    key: const Key('voz-experimento-preview'),
+                    value: profile.previewMs,
+                    isExpanded: true,
+                    items: [
+                      for (final ms in WholeTurnProfile.previewIntervals)
+                        DropdownMenuItem(
+                          value: ms,
+                          child: Text(
+                            ms == 0
+                                ? 'Sin vista previa'
+                                : 'Vista previa cada $ms ms',
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null)
+                        setState(
+                          () => experiment.wholeTurnProfile = profile.copyWith(
+                            previewMs: value,
+                          ),
+                        );
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Detección de voz Silero'),
+                    value: profile.vad,
+                    onChanged: experiment.vadPackaged != true
+                        ? null
+                        : (value) => setState(
+                            () => experiment.wholeTurnProfile = profile
+                                .copyWith(vad: value),
+                          ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Comprimir pausas internas'),
+                    value: profile.compactPauses,
+                    onChanged: (value) => setState(
+                      () => experiment.wholeTurnProfile = profile.copyWith(
+                        compactPauses: value,
+                      ),
+                    ),
+                  ),
+                  if (voiceDiagnosticsBuild &&
+                      const bool.fromEnvironment('AGRO_VOICE_BRIEF_CONTEXT'))
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('384 cuadros en dictados de hasta 5 s'),
+                      value: profile.briefContext,
+                      onChanged: (value) => setState(
+                        () => experiment.wholeTurnProfile = profile.copyWith(
+                          briefContext: value,
+                        ),
+                      ),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Pista de catálogo rotativa'),
+                    value: profile.catalogHints,
+                    onChanged: (value) => setState(
+                      () => experiment.wholeTurnProfile = profile.copyWith(
+                        catalogHints: value,
+                      ),
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Vulkan experimental'),
+                    subtitle: !supportsVulkan
+                        ? Text(
+                            experiment.vulkanDisabled == true
+                                ? 'Desactivado por recuperación'
+                                : 'Librería Vulkan no disponible',
+                          )
+                        : null,
+                    value: profile.vulkan,
+                    onChanged: !supportsVulkan
+                        ? null
+                        : (value) => setState(
+                            () => experiment.wholeTurnProfile = profile
+                                .copyWith(vulkan: value),
+                          ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      experiment.wholeTurnProfile = const WholeTurnProfile();
+                      experiment.turnDecoding = WholeTurnDecoding.beam5;
+                    }),
+                    child: const Text('Restaurar perfil de referencia'),
+                  ),
+                ],
+              ),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -121,6 +240,22 @@ class _VoiceSingleTranscriberPanelState
                   style: theme.textTheme.bodySmall,
                 ),
               ),
+            if (voiceRawQaEnabled) ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Capturar transcripción cruda'),
+                subtitle: const Text('Sólo el último dictado en memoria.'),
+                value: experiment.captureRawQa,
+                onChanged: idle
+                    ? (value) => setState(() {
+                        experiment.captureRawQa = value;
+                        experiment.lastRawQa = null;
+                      })
+                    : null,
+              ),
+              if (experiment.lastRawQa case final raw?)
+                SelectableText(raw.text),
+            ],
           ],
         ),
       ),
@@ -133,6 +268,7 @@ String describeTurnMetric(SingleTranscriberTurnMetric m) {
   String s(int ms) => (ms / 1000).toStringAsFixed(1).replaceAll('.', ',');
   final result = switch (m.outcome) {
     'ok' => m.hadText ? 'texto' : 'sin texto',
+    'noSignal' => 'sin señal',
     'aborted' => 'tope agotado',
     'unavailable' => 'modelo no disponible',
     _ => 'error',
@@ -142,7 +278,15 @@ String describeTurnMetric(SingleTranscriberTurnMetric m) {
     'error' => ' · micrófono con error',
     _ => '',
   };
+  final processed = m.processedAudioMs;
+  final prepUs = m.preprocessUs;
   return 'Turno ${m.turn} · ${m.variant} · $result · audio ${s(m.audioMs)} s '
       '(habla ${s(m.speechMs)} s) · carga ${m.loadMs} ms · '
-      'transcripción ${m.inferenceMs} ms$close';
+      '${processed == null ? '' : 'procesado ${s(processed)} s · '}'
+      '${prepUs == null ? '' : 'preparación $prepUs µs · '}'
+      'transcripción ${m.inferenceMs} ms$close'
+      '${m.backend == null ? '' : ' · ${m.backend} · ${m.threads}/${m.threadsRequested} hilos'}'
+      '${m.firstPreviewMs == null ? '' : ' · primer texto ${m.firstPreviewMs} ms'}'
+      '${m.previewWaitMs == null ? '' : ' · espera de vista previa ${m.previewWaitMs} ms'}'
+      '${m.fallback == null ? '' : ' · recuperación ${m.fallback}'}';
 }

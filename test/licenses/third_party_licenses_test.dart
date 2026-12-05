@@ -21,6 +21,8 @@ const _components = [
   'ggml',
   'Modelo de voz Vosk vosk-model-small-es-0.42',
   'Modelo de voz Whisper (OpenAI), formato ggml',
+  'Silero VAD (detección de voz experimental)',
+  'Khronos Vulkan-Headers y SPIRV-Headers',
   'DM Sans (tipografía)',
   'Bricolage Grotesque (tipografía)',
 ];

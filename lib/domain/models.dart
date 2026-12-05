@@ -28,6 +28,7 @@ class PurchaseItemDraft {
     required this.allocations,
     this.expiryDay,
     this.lotNumber,
+    this.allowRepeatedProduct = false,
   });
 
   final int productId;
@@ -36,6 +37,9 @@ class PurchaseItemDraft {
   final int originalUnitPriceMinor;
   final int? exchangeRateScaled;
   final List<AllocationDraft> allocations;
+
+  /// La persona eligió añadir una línea separada para este producto.
+  final bool allowRepeatedProduct;
 
   /// Vencimiento de la línea como día civil `aaaa-mm-dd`, si se conoce
   /// (RF-42, MOB #168). Pasa a cada lote de la línea. Nulo: «sin fecha

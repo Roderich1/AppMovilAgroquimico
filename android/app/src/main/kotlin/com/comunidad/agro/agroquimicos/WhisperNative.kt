@@ -20,7 +20,32 @@ object WhisperNative {
     val available: Boolean get() = loadFailure == null
 
     external fun init(modelPath: String): Long
+    external fun initVulkan(modelPath: String): Long
+    external fun isVulkan(context: Long): Boolean
+    external fun vulkanCompiled(): Boolean
+    external fun initVad(modelPath: String): Long
+    external fun freeVad(context: Long)
+    external fun vadEdges(context: Long, audio: FloatArray): IntArray?
+    external fun compactPurchasePauses(audio: FloatArray): FloatArray?
     external fun free(context: Long)
+    external fun newJob(): Long
+    external fun cancelJob(job: Long)
+    external fun freeJob(job: Long)
+    external fun cpuFeatures(): Int
+    external fun transcribeJob(
+        context: Long, audio: FloatArray, prompt: String?, threads: Int,
+        noSpeech: FloatArray, beam: Int, job: Long, preview: Boolean, boundPrompt: Boolean,
+    ): String?
+    external fun transcribeJobTimed(
+        context: Long, audio: FloatArray, prompt: String?, threads: Int,
+        noSpeech: FloatArray, beam: Int, job: Long, preview: Boolean, boundPrompt: Boolean,
+        timings: LongArray,
+    ): String?
+    external fun transcribeJobBrief(
+        context: Long, audio: FloatArray, prompt: String?, threads: Int,
+        noSpeech: FloatArray, beam: Int, job: Long, boundPrompt: Boolean,
+        timings: LongArray?,
+    ): String?
     external fun abort()
     external fun transcribe(
         context: Long,

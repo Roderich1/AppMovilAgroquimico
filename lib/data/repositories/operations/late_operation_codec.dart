@@ -18,6 +18,7 @@ String encodeLatePurchase(PurchaseDraft draft) => jsonEncode({
     for (final item in draft.items)
       {
         'productId': item.productId,
+        if (item.allowRepeatedProduct) 'allowRepeatedProduct': true,
         'quantityBase': item.quantityBase,
         'currency': item.currency.name,
         'originalUnitPriceMinor': item.originalUnitPriceMinor,
@@ -53,6 +54,7 @@ PurchaseDraft decodeLatePurchase(String raw, {String? invoiceImagePath}) {
       for (final item in json['items'] as List<dynamic>)
         PurchaseItemDraft(
           productId: (item as Map<String, dynamic>)['productId'] as int,
+          allowRepeatedProduct: item['allowRepeatedProduct'] == true,
           quantityBase: item['quantityBase'] as int,
           currency: CurrencyCode.values.byName(item['currency'] as String),
           originalUnitPriceMinor: item['originalUnitPriceMinor'] as int,

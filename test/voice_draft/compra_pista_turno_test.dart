@@ -19,15 +19,46 @@ void main() {
     farms: [CatalogEntry(id: 5, name: 'Chaco de arriba')],
   );
 
-  test('el catálogo del POCO da la pista candidata medida en HOST', () {
+  test('las pistas críticas preceden al catálogo del POCO', () {
     expect(
       LocalSpeechTranscriptionAdapter.hintText(
         voicePurchaseTurnHints(poco),
         maxChars: WholeTurnTranscriptionAdapter.maxHintChars,
       ),
-      'Herbicida DEMO, Fungicida DEMO, Insecticida DEMO, litro, litros, '
-      'bolivianos, dólares, por litro, el litro, en total, por un total de.',
+      'bolivianos, dólares, litro, litros, por litro, el litro, en total, '
+      'por un total de, Herbicida DEMO, Fungicida DEMO, Insecticida DEMO.',
     );
+  });
+
+  test('un catálogo largo conserva las pistas de ambas unidades y monedas', () {
+    final long = VoiceCatalog(
+      products: [
+        for (var n = 0; n < 60; n++)
+          CatalogEntry(
+            id: n,
+            name: 'Insumo de nombre extenso $n para ensayo',
+            unit: n.isEven ? CatalogUnit.liter : CatalogUnit.kilogram,
+          ),
+      ],
+    );
+    final hint = LocalSpeechTranscriptionAdapter.hintText(
+      voicePurchaseTurnHints(long),
+      maxChars: WholeTurnTranscriptionAdapter.maxHintChars,
+    );
+    expect(hint.length, lessThanOrEqualTo(400));
+    for (final term in [
+      'bolivianos',
+      'dólares',
+      'por litro',
+      'el litro',
+      'por kilo',
+      'el kilo',
+      'en total',
+      'por un total de',
+    ]) {
+      expect(hint, contains(term));
+    }
+    expect(hint, isNot(contains('extenso 59')));
   });
 
   test('sin proveedores, personas, chacos, cantidades ni precios', () {
