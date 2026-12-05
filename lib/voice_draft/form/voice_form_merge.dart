@@ -121,13 +121,23 @@ final class ProposedValue {
 /// Una línea dictada. [anchor] es el campo que identifica la línea (el
 /// producto); puede venir por revisar.
 final class ProposedLine {
-  const ProposedLine(this.fields, {this.anchor = 'product', this.source});
+  const ProposedLine(
+    this.fields, {
+    this.anchor = 'product',
+    this.source,
+    this.matchPurchase = false,
+    this.explicitAddition = false,
+    this.existingLine,
+  });
   final Map<String, ProposedValue> fields;
   final String anchor;
 
   /// Clave de la línea de la sombra de la que sale, si la hay (sólo para la
   /// evidencia de dictado: no cambia cómo se incorpora).
   final int? source;
+  final bool matchPurchase;
+  final bool explicitAddition;
+  final int? existingLine;
 
   bool get hasAnchor => fields[anchor] != null;
 }
@@ -313,7 +323,10 @@ MergePlan planVoiceMerge({
     for (final entry in pl.fields.entries) {
       final p = entry.value;
       final slot = SlotRef.line(id, entry.key);
-      if (entry.key == pl.anchor && !p.needsReview && p.value != null) {
+      if (entry.key == pl.anchor &&
+          !p.needsReview &&
+          p.value != null &&
+          !pl.explicitAddition) {
         final previous = productLine[p.value!];
         if (previous != null) {
           // Producto repetido: no se suma ni se fusiona; se pregunta.
@@ -345,6 +358,19 @@ MergePlan planVoiceMerge({
   }
 
   for (final pl in proposal.lines) {
+    if (pl.existingLine case final id?) {
+      targets.add(id);
+      if (now.line(id) != null) {
+        pl.fields.forEach(
+          (name, value) => field(SlotRef.line(id, name), value),
+        );
+      }
+      continue;
+    }
+    if (pl.explicitAddition) {
+      newLine(pl);
+      continue;
+    }
     if (pl.hasAnchor) {
       // La primera línea completamente vacía que ya existía antes del turno
       // (p. ej. la línea inicial del formulario) se usa; si no, una nueva.
@@ -357,6 +383,55 @@ MergePlan planVoiceMerge({
           )
           .firstOrNull;
       final anchor = pl.fields[pl.anchor]!;
+      if (pl.matchPurchase && !anchor.needsReview) {
+        final matches = [
+          for (final (index, line) in now.lines.indexed)
+            if (line.fields[pl.anchor] == anchor.value) (index + 1, line),
+        ];
+        if (matches.isNotEmpty) {
+          final line = matches.first.$2;
+          targets.add(line.id);
+          final identical = matches.any(
+            (match) => pl.fields.entries.every(
+              (entry) =>
+                  !entry.value.needsReview &&
+                  match.$2.fields[entry.key] == entry.value.value,
+            ),
+          );
+          if (identical) {
+            unchanged += pl.fields.length;
+          } else {
+            reviews.add(
+              PendingReview(
+                slot: SlotRef.line(line.id, pl.anchor),
+                review: VoiceReview(
+                  '«${anchor.display}» ya está en la compra. ¿Quiere revisar una línea o añadir otra?',
+                  options: [
+                    for (final (position, match) in matches)
+                      ReviewOption(
+                        'Revisar línea $position',
+                        ProposedLine(
+                          pl.fields,
+                          anchor: pl.anchor,
+                          existingLine: match.id,
+                        ),
+                      ),
+                    ReviewOption(
+                      'Añadir otra línea',
+                      ProposedLine(
+                        pl.fields,
+                        anchor: pl.anchor,
+                        explicitAddition: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          continue;
+        }
+      }
       final repeated =
           !anchor.needsReview &&
           anchor.value != null &&

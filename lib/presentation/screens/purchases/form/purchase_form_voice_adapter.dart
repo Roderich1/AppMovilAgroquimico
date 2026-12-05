@@ -352,7 +352,12 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
     }
     if (recipient != null) fields['recipient'] = recipient;
     if (fields.isEmpty) return null;
-    return ProposedLine(fields, source: line.key);
+    return ProposedLine(
+      fields,
+      source: line.key,
+      matchPurchase: true,
+      explicitAddition: line.explicitAddition,
+    );
   }
 
   static ProposedValue? _entry(

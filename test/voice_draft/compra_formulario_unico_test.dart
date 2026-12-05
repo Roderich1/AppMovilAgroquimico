@@ -337,8 +337,9 @@ void main() {
     expect(await text(tester, 'Cantidad comprada'), '10');
   });
 
-  testWidgets('producto repetido: no se suma ni se fusiona; la línea nueva '
-      'queda con el producto por revisar', (tester) async {
+  testWidgets('producto repetido: se pide elegir antes de crear otra línea', (
+    tester,
+  ) async {
     await open(tester, 'u-repetido', [
       const FakeTurn(segment: full, endsOnStop: true),
     ]);
@@ -348,23 +349,21 @@ void main() {
     await settle(tester);
     await tapKey(tester, 'compra-completar-voz');
     await dictate(tester);
-    expect(lineCount(), 2);
+    expect(lineCount(), 1);
     expect(
       await text(tester, 'Cantidad comprada'),
       '3',
       reason: 'línea 1 intacta',
     );
-    expect(await text(tester, 'Cantidad comprada', 1), '10');
-    expect(await picked(tester, 'Producto', 1), isNull);
-    expect(
-      reachable(find.byKey(const Key('voz-revisar-product@2'))),
-      findsOneWidget,
-    );
-    // En la tarjeta de la línea 2 también, con «Elegir otro» para escribirlo.
+    expect(await text(tester, 'Precio por L'), '40');
     await closePurchaseLine(tester);
-    expect(find.byKey(const Key('voz-revisar-product@2')), findsOneWidget);
-    expect(find.byKey(const Key('voz-escribir-product@2')), findsOneWidget);
+    expect(find.byKey(const Key('voz-revisar-product@1')), findsOneWidget);
     expect(await continueEnabled(tester), isFalse);
+    await tapKey(tester, 'voz-opcion-product@1-1');
+    expect(lineCount(), 2);
+    expect(await picked(tester, 'Producto', 1), 'Glifosato');
+    expect(await text(tester, 'Cantidad comprada', 1), '10');
+    expect(await text(tester, 'Precio por L', 0), '40');
   });
 
   testWidgets('deshacer el último dictado no pierde una edición posterior', (

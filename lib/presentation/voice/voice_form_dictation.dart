@@ -376,6 +376,32 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       proposal: proposal,
       nextLineId: target.nextLineId(),
     );
+    _apply(plan);
+    final lineIds = <int, int>{
+      for (var i = 0; i < proposal.lines.length; i++)
+        if (proposal.lines[i].source case final key?) key: plan.lineTargets[i],
+    };
+    target.onDictationApplied(shadow, text, lineIds);
+    _setPhase(
+      VoiceFormPhase.ready,
+      message: _summary(plan),
+      notices: plan.notices,
+    );
+    if (measureTimings) {
+      final interpretationUs = _interpretationUs;
+      final turn = session.snapshot.lastSegmentTurn;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_disposed) return;
+        final elapsed = sinceFinish?.elapsedMilliseconds;
+        debugPrint(
+          'voz compra: turno=${turn ?? '-'} interpretacion_us=$interpretationUs '
+          'fin_a_campos_ms=${plan.changesNothing ? '-' : elapsed ?? '-'}',
+        );
+      });
+    }
+  }
+
+  void _apply(MergePlan plan) {
     target.applyPlan(plan);
     for (final c in plan.changes) {
       _marks[c.slot] = VoiceMark(VoiceMarkKind.added, c.after);
@@ -401,41 +427,22 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       _reviews[r.slot] = r;
       _reviewBase[r.slot] = after.valueOf(r.slot).$2;
     }
-    if (plan.changes.isNotEmpty || plan.newLines.isNotEmpty) {
+    if (!plan.changesNothing) {
       _last = DictationRecord(changes: plan.changes, createdLines: created);
       _lastPending = {
         for (final r in plan.reviews) r.slot,
         for (final c in plan.choices) c.slot,
       };
     }
-    final lineIds = <int, int>{
-      for (var i = 0; i < proposal.lines.length; i++)
-        if (proposal.lines[i].source case final key?) key: plan.lineTargets[i],
-    };
-    target.onDictationApplied(shadow, text, lineIds);
-    _setPhase(
-      VoiceFormPhase.ready,
-      message: _summary(plan),
-      notices: plan.notices,
-    );
-    if (measureTimings) {
-      final interpretationUs = _interpretationUs;
-      final turn = session.snapshot.lastSegmentTurn;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_disposed) return;
-        final elapsed = sinceFinish?.elapsedMilliseconds;
-        debugPrint(
-          'voz compra: turno=${turn ?? '-'} interpretacion_us=$interpretationUs '
-          'fin_a_campos_ms=${plan.changesNothing ? '-' : elapsed ?? '-'}',
-        );
-      });
-    }
   }
 
   String _summary(MergePlan plan) {
     if (plan.changesNothing) {
       final parts = <String>[
-        'No cambió el formulario: no se reconoció nada que completar.',
+        if (plan.unchanged > 0)
+          'El dictado coincide con lo que ya está en el formulario.'
+        else
+          'No cambió el formulario: no se reconoció nada que completar.',
         if (plan.keptEdited.isNotEmpty)
           'Se conservó lo que editó mientras se procesaba.',
       ];
@@ -482,6 +489,18 @@ class VoiceFormDictation<S> extends ChangeNotifier {
   void resolveReview(SlotRef slot, ReviewOption? option) {
     final r = _reviews.remove(slot);
     if (r == null) return;
+    if (option?.value case final ProposedLine line) {
+      final now = target.snapshot();
+      final plan = planVoiceMerge(
+        before: now,
+        now: now,
+        proposal: VoiceProposal(lines: [line]),
+        nextLineId: target.nextLineId(),
+      );
+      _apply(plan);
+      _setPhase(VoiceFormPhase.ready, message: _summary(plan));
+      return;
+    }
     if (option != null) {
       target.setSlot(slot, option.value);
       _marks[slot] = VoiceMark(VoiceMarkKind.confirmed, option.value);
