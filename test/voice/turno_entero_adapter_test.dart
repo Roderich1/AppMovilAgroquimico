@@ -119,6 +119,7 @@ void main() {
           vad: true,
           vulkan: true,
           catalogHints: true,
+          briefContext: true,
         ),
       );
       final events = <TranscriptionEvent>[];
@@ -129,6 +130,8 @@ void main() {
       expect(startArgs()['previewIntervalMs'], 1200);
       expect(startArgs()['wholeVad'], true);
       expect(startArgs()['wholeVulkan'], true);
+      expect(startArgs()['wholeBriefContext'], true);
+      expect(startArgs().containsKey('wholeCompactPauses'), isFalse);
       expect(startArgs()['hints'], startsWith('bolivianos, dólares'));
       native({'gen': gen(), 'type': 'partial', 'text': 'dos'});
       native({'gen': gen(), 'type': 'partial', 'text': 'dos litros'});

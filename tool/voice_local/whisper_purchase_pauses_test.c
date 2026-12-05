@@ -21,8 +21,8 @@ static void pause_with_signal(void) {
     assert(memcmp(input + last, output + first + 3200, (count - last) * sizeof(float)) == 0);
     assert(output[first + 1599] == 0 && output[first + 1600] == 0);
 #ifdef AGRO_EVAL_SHORT_CONTEXT
-    assert(agro_purchase_context(count, rate, true) == 768);
-    assert(agro_purchase_context(size, rate, true) == 512);
+    assert(agro_purchase_context(count, rate, true, true) == 768);
+    assert(agro_purchase_context(size, rate, true, true) == 512);
 #endif
 }
 
@@ -53,8 +53,9 @@ static void physical_fixture(const char *path) {
     assert(size < count);
     assert(size <= 80000);
 #ifdef AGRO_EVAL_SHORT_CONTEXT
-    assert(agro_purchase_context(count, rate, true) == 768);
-    assert(agro_purchase_context(size, rate, true) == 384);
+    assert(agro_purchase_context(count, rate, true, true) == 768);
+    assert(agro_purchase_context(size, rate, true, true) == 384);
+    assert(agro_purchase_context(size, rate, true, false) == 512);
 #endif
 }
 

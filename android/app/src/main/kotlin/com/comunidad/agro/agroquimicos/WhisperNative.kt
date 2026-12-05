@@ -41,6 +41,11 @@ object WhisperNative {
         noSpeech: FloatArray, beam: Int, job: Long, preview: Boolean, boundPrompt: Boolean,
         timings: LongArray,
     ): String?
+    external fun transcribeJobBrief(
+        context: Long, audio: FloatArray, prompt: String?, threads: Int,
+        noSpeech: FloatArray, beam: Int, job: Long, boundPrompt: Boolean,
+        timings: LongArray?,
+    ): String?
     external fun abort()
     external fun transcribe(
         context: Long,

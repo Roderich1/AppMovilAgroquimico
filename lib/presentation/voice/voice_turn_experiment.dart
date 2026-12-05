@@ -163,6 +163,18 @@ class _VoiceSingleTranscriberPanelState
                       ),
                     ),
                   ),
+                  if (voiceDiagnosticsBuild &&
+                      const bool.fromEnvironment('AGRO_VOICE_BRIEF_CONTEXT'))
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('384 cuadros en dictados de hasta 5 s'),
+                      value: profile.briefContext,
+                      onChanged: (value) => setState(
+                        () => experiment.wholeTurnProfile = profile.copyWith(
+                          briefContext: value,
+                        ),
+                      ),
+                    ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Pista de catálogo rotativa'),

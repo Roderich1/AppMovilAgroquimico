@@ -207,7 +207,7 @@ static jlong monotonic_us(void) {
 static jstring decode_locked(
         JNIEnv *env, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech, jint beam_size,
-        atomic_bool *abort, bool preview, bool bound_prompt, int64_t *timings) {
+        atomic_bool *abort, bool preview, bool bound_prompt, bool brief_context, int64_t *timings) {
     struct whisper_context *ctx = (struct whisper_context *) ptr;
     if (ctx == NULL || atomic_load(abort)) return NULL;
     const jlong started = timings ? monotonic_us() : 0;
@@ -240,7 +240,7 @@ static jstring decode_locked(
     p.no_timestamps = true;
     p.single_segment = true;
     p.audio_ctx = agro_purchase_context(
-            length, WHISPER_SAMPLE_RATE, abort != &g_abort && !preview);
+            length, WHISPER_SAMPLE_RATE, abort != &g_abort && !preview, brief_context);
     p.suppress_blank = true;
     p.suppress_nst = true;        // sin [MÚSICA], (risas) ni símbolos
     p.temperature = 0.0f;
@@ -305,7 +305,7 @@ static jstring decode_locked(
 static jstring transcribe_impl(
         JNIEnv *env, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech, jint beam_size,
-        atomic_bool *abort, bool preview, bool bound_prompt, jlongArray out_timings) {
+        atomic_bool *abort, bool preview, bool bound_prompt, bool brief_context, jlongArray out_timings) {
     const jsize size = out_timings ? (*env)->GetArrayLength(env, out_timings) : 0;
     const bool measured = size == 7 || size == 11;
     const jlong started = measured ? monotonic_us() : 0;
@@ -314,7 +314,7 @@ static jstring transcribe_impl(
     int64_t timings[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     if (abort == &g_abort) atomic_store(&g_abort, false);
     jstring result = decode_locked(env, ptr, audio, prompt, threads, out_no_speech,
-                                  beam_size, abort, preview, bound_prompt, measured ? timings : NULL);
+                                  beam_size, abort, preview, bound_prompt, brief_context, measured ? timings : NULL);
     pthread_mutex_unlock(&inference);
     if (measured) {
         jlong values[11] = {wait};
@@ -331,7 +331,7 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribe(
         JNIEnv *env, jobject thiz, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech) {
     (void) thiz;
-    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, 1, &g_abort, false, false, NULL);
+    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, 1, &g_abort, false, false, false, NULL);
 }
 
 /// Igual que `transcribe`, con el ancho del haz explícito (1 = voraz).
@@ -340,7 +340,7 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribeWith(
         JNIEnv *env, jobject thiz, jlong ptr, jfloatArray audio, jstring prompt,
         jint threads, jfloatArray out_no_speech, jint beam_size) {
     (void) thiz;
-    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam_size, &g_abort, false, false, NULL);
+    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam_size, &g_abort, false, false, false, NULL);
 }
 
 JNIEXPORT jstring JNICALL
@@ -351,7 +351,7 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribeJob(
     (void) self;
     if (!job) return NULL;
     return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam,
-                           (atomic_bool *) job, preview, bound_prompt, NULL);
+                           (atomic_bool *) job, preview, bound_prompt, false, NULL);
 }
 
 JNIEXPORT jstring JNICALL
@@ -362,7 +362,18 @@ Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribeJobTimed(
     (void) self;
     if (!job) return NULL;
     return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam,
-                           (atomic_bool *) job, preview, bound_prompt, timings);
+                           (atomic_bool *) job, preview, bound_prompt, false, timings);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_comunidad_agro_agroquimicos_WhisperNative_transcribeJobBrief(
+        JNIEnv *env, jobject self, jlong ptr, jfloatArray audio, jstring prompt,
+        jint threads, jfloatArray out_no_speech, jint beam, jlong job,
+        jboolean bound_prompt, jlongArray timings) {
+    (void) self;
+    if (!job) return NULL;
+    return transcribe_impl(env, ptr, audio, prompt, threads, out_no_speech, beam,
+                           (atomic_bool *) job, false, bound_prompt, true, timings);
 }
 
 JNIEXPORT jint JNICALL

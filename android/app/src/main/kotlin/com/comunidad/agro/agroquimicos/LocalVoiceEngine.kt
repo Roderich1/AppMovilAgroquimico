@@ -1017,6 +1017,16 @@ class LocalVoiceEngine(
         ): String? {
             fun invoke() = runCatching {
                 job.run { token ->
+                    if (profile.briefContext && !provisional) {
+                        try {
+                            return@run WhisperNative.transcribeJobBrief(
+                                whisper, samples, hints, threadsInUse, noSpeech, beam, token,
+                                profile.catalogHints, timings,
+                            )
+                        } catch (_: UnsatisfiedLinkError) {
+                            // Las bibliotecas anteriores conservan el contexto habitual.
+                        }
+                    }
                     if (timings != null) {
                         try {
                             return@run WhisperNative.transcribeJobTimed(

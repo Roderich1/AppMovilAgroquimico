@@ -11,6 +11,7 @@ data class WholeTurnProfile(
     val catalogHints: Boolean = false,
     val collectResources: Boolean = false,
     val compactPauses: Boolean = false,
+    val briefContext: Boolean = false,
 ) {
     companion object {
         val threadOptions = setOf(2, 4, 6, 8)

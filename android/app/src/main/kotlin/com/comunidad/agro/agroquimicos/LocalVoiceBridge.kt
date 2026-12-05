@@ -113,6 +113,7 @@ class LocalVoiceBridge(
                     catalogHints = call.argument<Boolean>("wholeCatalogHints") == true,
                     collectResources = call.argument<Boolean>("wholeCollectResources") == true,
                     compactPauses = call.argument<Boolean>("wholeCompactPauses") == true,
+                    briefContext = call.argument<Boolean>("wholeBriefContext") == true,
                 )
                 val pending = PendingStart(
                     gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
