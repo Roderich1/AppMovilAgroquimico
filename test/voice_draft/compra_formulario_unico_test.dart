@@ -1,6 +1,7 @@
 import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/presentation/widgets/forms/adaptive_entity_picker.dart';
+import 'package:agroquimicos/voice/port/speech_transcription_port.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -323,6 +324,33 @@ void main() {
     expect(find.byKey(const Key('voz-elegir-supplier')), findsNothing);
     expect(find.text('Confirmado'), findsOneWidget);
     expect(await continueEnabled(tester), isTrue);
+  });
+
+  testWidgets('procesar el dictado muestra un estado estático', (tester) async {
+    await open(tester, 'processing-state', [
+      const FakeTurn(segment: full, endsOnStop: true),
+    ]);
+    await tapKey(tester, 'compra-completar-voz');
+    await tapKey(tester, 'voz-hablar');
+    expect(find.text('Escuchando'), findsOneWidget);
+
+    port.emitForTest(
+      const TranscriptionStageChanged(TranscriptionStage.processing),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Procesando tu voz'), findsOneWidget);
+    expect(find.byIcon(Icons.hourglass_top), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('voz-panel')),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
+    await tapKey(tester, 'voz-cancelar-dictado');
+    expect(port.microphoneReleased, isTrue);
   });
 
   testWidgets('edición manual mientras se procesa: el resultado tardío no '

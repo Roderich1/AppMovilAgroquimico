@@ -768,14 +768,7 @@ class VoiceFormPanel extends StatelessWidget {
               ),
               child: recording
                   ? const Icon(Icons.mic, color: AgroColors.ink)
-                  : const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 3,
-                        color: AgroColors.ink,
-                        semanticsLabel: 'Procesando lo dictado',
-                      ),
-                    ),
+                  : const Icon(Icons.hourglass_top, color: AgroColors.ink),
             ),
             const SizedBox(width: 14),
             Expanded(
