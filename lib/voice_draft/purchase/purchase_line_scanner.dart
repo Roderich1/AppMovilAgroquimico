@@ -28,6 +28,34 @@ final class _Heard {
 const _another = {'otro', 'otra', 'otros', 'otras'};
 const _pastPayment = {'pague', 'pagamos'};
 
+SpokenMeasure? _purchaseMeasure(List<String> words, int at) {
+  final base = readMeasureAt(words, at);
+  if (base == null || base.end != base.unitIndex + 1) return base;
+  final end = base.end;
+  if (end + 1 >= words.length ||
+      words[end] != 'y' ||
+      words[end + 1] != 'cuarto') {
+    return base;
+  }
+  if (end + 2 < words.length && unitWord(words[end + 2]) != null) {
+    return base;
+  }
+  final invalid =
+      base.invalidMessage ??
+      (base.thousandths % 1000 == 0
+          ? null
+          : 'Se oyó una cantidad decimal seguida de «y cuarto». Revise la cantidad.');
+  return SpokenMeasure(
+    thousandths: base.thousandths + (invalid == null ? 250 : 0),
+    start: base.start,
+    unitIndex: base.unitIndex,
+    end: end + 2,
+    numberHeard: base.numberHeard,
+    words: words,
+    invalidMessage: invalid,
+  );
+}
+
 ({_PriceClause clause, int body})? _leadingTotal(List<String> words) {
   var start = _afterPurchaseVerb(words) ?? 0;
   if (start == 0 && words.isNotEmpty && _pastPayment.contains(words[0])) {
@@ -165,13 +193,13 @@ _Heard _scan(
       segmentStart = i;
       continue;
     }
-    var m = readMeasureAt(words, i);
+    var m = _purchaseMeasure(words, i);
     if (m != null && (!m.isValid || words[i] == 'cien')) {
       // Si el número final de un nombre se leyó junto con la cantidad,
       // sólo se separan cuando el catálogo confirma el nombre completo.
       final unitIndex = m.unitIndex;
       for (var j = i + 1; j < unitIndex; j++) {
-        final following = readMeasureAt(words, j);
+        final following = _purchaseMeasure(words, j);
         if (following == null || !following.isValid) continue;
         final prefix = _precedingProduct(words, segmentStart, j, products);
         if (prefix != null &&

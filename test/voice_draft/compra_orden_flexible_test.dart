@@ -78,6 +78,23 @@ void main() {
     });
   }
 
+  test(
+    'la cantidad de Compra incluye un cuarto dicho después de la unidad',
+    () {
+      final line = hear(
+        'Compré Boro Foliar, tres litros y cuarto, a seis bolivianos por litro',
+      ).draft.lines.single;
+      expect(line.quantityBase, 3250);
+      expect(line.unitPriceMinor, 600);
+
+      final ambiguous = hear(
+        'Compré Boro Foliar, 1,5 litros y cuarto, a seis bolivianos por litro',
+      ).draft.lines.single;
+      expect(ambiguous.quantity.status, FieldStatus.invalid);
+      expect(ambiguous.quantityBase, isNull);
+    },
+  );
+
   test('conserva el producto y la cantidad con precio ausente o ambiguo', () {
     final partial = hear('Compré Boro Foliar, dos litros').draft.lines.single;
     expect(partial.product.value, boro);
