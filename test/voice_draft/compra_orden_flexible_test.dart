@@ -28,6 +28,7 @@ void main() {
     'Compré Boro Foliar, dos litros, a doce bolivianos el litro',
     'Compré Boro Foliar dos litros a doce bolivianos cada litro',
     'Compré Boro Foliar a doce bolivianos por litro, dos litros',
+    'A doce bolivianos por litro, compré Boro Foliar dos litros',
     'Boro Foliar. Dos litros, a 12 bolivianos por el litro',
     'Del Boro Foliar compré dos litros; el precio por litro fue doce bolivianos',
     'Pagué veinticuatro bolivianos en total por dos litros de Boro Foliar, '
@@ -45,6 +46,25 @@ void main() {
       expect(result.unplacedPrice, isNull);
     });
   }
+
+  test(
+    'un precio unitario al inicio queda por revisar si hay varios productos',
+    () {
+      final result = hear(
+        'A doce bolivianos por litro, compré dos litros de Boro Foliar '
+        'y un litro de Boro Plus',
+      );
+      expect(result.draft.lines.map((line) => line.product.value), [
+        boro,
+        boroPlus,
+      ]);
+      expect(
+        result.draft.lines.every((line) => line.unitPriceMinor == null),
+        isTrue,
+      );
+      expect(result.unplacedPrice, isNotNull);
+    },
+  );
 
   for (final suffix in ['por kilo', 'el kilo', 'cada kilo', 'por el kilo']) {
     test('nombre numérico y cantidad fraccionaria con $suffix', () {

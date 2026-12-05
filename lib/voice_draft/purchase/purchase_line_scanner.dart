@@ -126,13 +126,35 @@ _PriceClause? _looseAt(List<String> words, int i) {
   );
 }
 
+({_PriceClause clause, int body})? _leadingUnitPrice(List<String> words) {
+  if (words.isEmpty || !const {'a', 'precio'}.contains(words.first)) {
+    return null;
+  }
+  final clause = _readClause(words, 0);
+  if (clause == null ||
+      !clause.perUnitSaid ||
+      clause.total ||
+      clause.currency == null ||
+      clause.kindsContradict ||
+      clause.inconsistentUnit) {
+    return null;
+  }
+  var body = clause.end;
+  while (body < words.length && words[body] == ',') {
+    body++;
+  }
+  if (_afterPurchaseVerb(words.sublist(body)) == null) return null;
+  return (clause: clause, body: body);
+}
+
 _Heard _scan(
   List<String> words,
   List<CatalogEntry> products, {
   ({_PriceClause clause, int body})? leadingTotal,
 }) {
   final out = _Heard();
-  var i = leadingTotal?.body ?? 0;
+  final unitPrice = leadingTotal == null ? _leadingUnitPrice(words) : null;
+  var i = leadingTotal?.body ?? unitPrice?.body ?? 0;
   var segmentStart = i;
   ({String product, _PriceClause clause})? priceBeforeMeasure;
   while (i < words.length) {
@@ -307,6 +329,22 @@ _Heard _scan(
       line.prices.insert(0, leadingTotal.clause);
     } else {
       out.loose.insert(0, leadingTotal.clause);
+    }
+  }
+  if (unitPrice != null) {
+    final line = out.lines.singleOrNull;
+    final product = line == null
+        ? null
+        : _resolveProduct(line.productHeard, products);
+    if (line != null &&
+        product?.state == ResolutionState.resolved &&
+        product?.entry?.unit == unitPrice.clause.perUnit &&
+        line.quantity?.value?.unit.family == unitPrice.clause.perUnit &&
+        line.prices.isEmpty &&
+        out.loose.isEmpty) {
+      line.prices.add(unitPrice.clause);
+    } else {
+      out.loose.insert(0, unitPrice.clause);
     }
   }
   final lastPrices = out.lines.lastOrNull?.prices;
