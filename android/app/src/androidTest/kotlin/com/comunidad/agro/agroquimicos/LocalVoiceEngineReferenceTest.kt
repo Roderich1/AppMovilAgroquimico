@@ -194,12 +194,13 @@ class LocalVoiceEngineReferenceTest {
             }
         }
         val engine = LocalVoiceEngine(context, listener) { WavSource(file!!, pace = false) }
+        val profile = WholeTurnProfile(collectResources = true)
         try {
             engine.start(301, "Boro Foliar, litro, bolivianos.", false,
-                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5)
+                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5, wholeProfile = profile)
             assertTrue(coldDone.await(70, TimeUnit.SECONDS))
             engine.start(302, "Boro Foliar, litro, bolivianos.", false,
-                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5)
+                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5, wholeProfile = profile)
             assertTrue(turns.await(70, TimeUnit.SECONDS))
             record(file!!, recorder)
             assertTrue(recorder.of("error").isEmpty())
@@ -211,7 +212,20 @@ class LocalVoiceEngineReferenceTest {
             assertTrue(info.all { it.getInt("droppedMs") == 0 && it.getInt("beamSize") == 5 })
             assertTrue(info.first().getLong("loadMs") > 0)
             assertEquals(0L, info.last().getLong("loadMs"))
-            info.forEach { android.util.Log.i("AgroVozSynthetic", it.toString()) }
+            for (timing in info) {
+                assertTrue(timing.getLong("capturedSamples") > timing.getLong("processedSamples"))
+                assertTrue(timing.getLong("captureCloseUs") >= 0)
+                assertTrue(timing.getLong("reviewQueueUs") >= 0)
+                assertTrue(timing.getLong("jniWaitUs") >= 0)
+                assertTrue(timing.getLong("jniPrepareUs") >= 0)
+                assertTrue(timing.getLong("jniReturnUs") >= 0)
+                assertTrue(timing.getLong("encoderContextFrames") > 0)
+                assertTrue(timing.getLong("encoderUs") > 0)
+                val phases = listOf("melUs", "encoderUs", "promptUs", "decoderUs", "batchDecoderUs", "samplingUs")
+                assertTrue("cada invocación debe tener sus propios contadores",
+                    phases.sumOf { timing.getLong(it) } <= timing.getLong("whisperFullUs"))
+                android.util.Log.i("AgroVozSynthetic", timing.toString())
+            }
         } finally {
             engine.release()
         }
