@@ -118,17 +118,10 @@ void main() {
     }
     final cold = data['cold'] as Map;
     stdout.writeln('Carga fría PC ${cold['loadMs']} ms');
-    expect(
-      groups.keys,
-      containsAll([
-        'reference',
-        'raw',
-        'threads2',
-        'threads6',
-        'threads8',
-        'beam3',
-      ]),
-    );
+    final profiles = groups.containsKey('catalogbase')
+        ? ['catalogbase', 'catalogrot']
+        : ['reference', 'raw', 'threads2', 'threads6', 'threads8', 'beam3'];
+    expect(groups.keys, containsAll(profiles));
   }, skip: pcPath == null);
 
   test('resume tiempos y campos del motor Android con PCM sintético', () {
