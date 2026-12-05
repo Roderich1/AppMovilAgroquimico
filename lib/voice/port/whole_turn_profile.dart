@@ -6,6 +6,7 @@ final class WholeTurnProfile {
     this.vad = false,
     this.vulkan = false,
     this.catalogHints = false,
+    this.compactPauses = false,
   });
 
   static const threadOptions = [2, 4, 6, 8];
@@ -15,6 +16,7 @@ final class WholeTurnProfile {
   final bool vad;
   final bool vulkan;
   final bool catalogHints;
+  final bool compactPauses;
 
   WholeTurnProfile copyWith({
     int? threads,
@@ -22,12 +24,14 @@ final class WholeTurnProfile {
     bool? vad,
     bool? vulkan,
     bool? catalogHints,
+    bool? compactPauses,
   }) => WholeTurnProfile(
     threads: threads ?? this.threads,
     previewMs: previewMs ?? this.previewMs,
     vad: vad ?? this.vad,
     vulkan: vulkan ?? this.vulkan,
     catalogHints: catalogHints ?? this.catalogHints,
+    compactPauses: compactPauses ?? this.compactPauses,
   );
 
   Map<String, Object> get nativeSettings => {
@@ -36,6 +40,7 @@ final class WholeTurnProfile {
     'wholeVad': vad,
     'wholeVulkan': vulkan,
     'wholeCatalogHints': catalogHints,
+    if (compactPauses) 'wholeCompactPauses': true,
   };
 }
 

@@ -155,6 +155,16 @@ class _VoiceSingleTranscriberPanelState
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
+                    title: const Text('Comprimir pausas internas'),
+                    value: profile.compactPauses,
+                    onChanged: (value) => setState(
+                      () => experiment.wholeTurnProfile = profile.copyWith(
+                        compactPauses: value,
+                      ),
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Pista de catálogo rotativa'),
                     value: profile.catalogHints,
                     onChanged: (value) => setState(

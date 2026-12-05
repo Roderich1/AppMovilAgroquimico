@@ -1116,7 +1116,14 @@ class LocalVoiceEngine(
             val prepStart = SystemClock.elapsedRealtimeNanos()
             val window = WholeTurnAudio.select(pcm, result.size)
             val prepared = window?.floatSamples(pcm)
-            val samples = if (profile.vad && prepared != null) vadTrim(prepared, stats) else prepared
+            val edges = if (profile.vad && prepared != null) vadTrim(prepared, stats) else prepared
+            val samples = if (profile.compactPauses && edges != null) {
+                val compacted = runCatching { WhisperNative.compactPurchasePauses(edges) }.getOrNull()
+                stats["pauseCompression"] = if (compacted == null) "unavailable" else "evaluated"
+                stats["pauseRemovedSamples"] = edges.size - (compacted?.size ?: edges.size)
+                if (compacted != null) stats["audioProfile"] = "${stats["audioProfile"]}+compact-pauses"
+                compacted ?: edges
+            } else edges
             stats["preprocessUs"] = (SystemClock.elapsedRealtimeNanos() - prepStart) / 1000
             stats["processedAudioMs"] = (samples?.size ?: 0) * 1000L / SAMPLE_RATE
             if (profile.collectResources) stats["processedSamples"] = samples?.size ?: 0
@@ -1193,7 +1200,7 @@ class LocalVoiceEngine(
                 stats["resourceMetricsUs"] = (SystemClock.elapsedRealtimeNanos() - resourcesAtNs) / 1000
             }
             stats["noSpeech"] = noSpeech[0].toDouble()
-            deliver(text?.trim(), took, outcome, stats, result.reason)
+            deliver(text, took, outcome, stats, result.reason)
         }
 
         private fun vadTrim(samples: FloatArray, stats: MutableMap<String, Any?>): FloatArray {

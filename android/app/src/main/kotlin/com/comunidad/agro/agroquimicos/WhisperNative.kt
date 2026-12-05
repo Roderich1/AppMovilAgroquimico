@@ -26,6 +26,7 @@ object WhisperNative {
     external fun initVad(modelPath: String): Long
     external fun freeVad(context: Long)
     external fun vadEdges(context: Long, audio: FloatArray): IntArray?
+    external fun compactPurchasePauses(audio: FloatArray): FloatArray?
     external fun free(context: Long)
     external fun newJob(): Long
     external fun cancelJob(job: Long)

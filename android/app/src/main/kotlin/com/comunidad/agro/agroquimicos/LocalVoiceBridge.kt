@@ -112,6 +112,7 @@ class LocalVoiceBridge(
                     vulkan = call.argument<Boolean>("wholeVulkan") == true,
                     catalogHints = call.argument<Boolean>("wholeCatalogHints") == true,
                     collectResources = call.argument<Boolean>("wholeCollectResources") == true,
+                    compactPauses = call.argument<Boolean>("wholeCompactPauses") == true,
                 )
                 val pending = PendingStart(
                     gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,

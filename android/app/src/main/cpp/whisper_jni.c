@@ -20,6 +20,7 @@
 #include "ggml-cpu.h"
 #include "whisper.h"
 #include "whisper_purchase_context.h"
+#include "whisper_purchase_pauses.h"
 
 #define TAG "AgroVozWhisper"
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, TAG, __VA_ARGS__)
@@ -30,6 +31,28 @@ static pthread_mutex_t inference = PTHREAD_MUTEX_INITIALIZER;
 
 static bool should_abort(void *user_data) {
     return atomic_load((atomic_bool *) user_data);
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_com_comunidad_agro_agroquimicos_WhisperNative_compactPurchasePauses(
+        JNIEnv *env, jobject self, jfloatArray audio) {
+    (void) self;
+    const jsize length = (*env)->GetArrayLength(env, audio);
+    jfloat *input = (*env)->GetFloatArrayElements(env, audio, NULL);
+    if (!input) return NULL;
+    const int count = agro_compact_purchase_pauses(input, NULL, length, WHISPER_SAMPLE_RATE);
+    jfloatArray result = audio;
+    if (count < length) {
+        float *output = malloc((size_t) count * sizeof(*output));
+        if (output) {
+            agro_compact_purchase_pauses(input, output, length, WHISPER_SAMPLE_RATE);
+            result = (*env)->NewFloatArray(env, count);
+            if (result) (*env)->SetFloatArrayRegion(env, result, 0, count, output);
+            free(output);
+        }
+    }
+    (*env)->ReleaseFloatArrayElements(env, audio, input, JNI_ABORT);
+    return result;
 }
 
 extern bool agro_whisper_is_vulkan(const struct whisper_context * ctx);
