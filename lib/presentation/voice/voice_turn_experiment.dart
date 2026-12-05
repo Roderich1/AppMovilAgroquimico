@@ -9,7 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../voice/port/purchase_voice_profile.dart';
+import '../../voice/port/whole_turn_profile.dart';
 import '../../voice/port/voice_engine_diagnostics.dart';
 import '../../voice/session/voice_session_controller.dart';
 import '../../voice/session/voice_session_state.dart';
@@ -48,7 +48,7 @@ class _VoiceSingleTranscriberPanelState
         snapshot.status != VoiceSessionStatus.processing;
     final theme = Theme.of(context);
     final metrics = experiment.turnMetrics.reversed.take(6).toList();
-    final profile = experiment.purchaseProfile;
+    final profile = experiment.wholeTurnProfile;
     final processors = experiment.availableProcessors;
     final supportsVulkan =
         experiment.vulkanBuilt == true && experiment.vulkanDisabled != true;
@@ -83,7 +83,7 @@ class _VoiceSingleTranscriberPanelState
                     value: profile.threads,
                     isExpanded: true,
                     items: [
-                      for (final threads in PurchaseVoiceProfile.threadOptions)
+                      for (final threads in WholeTurnProfile.threadOptions)
                         DropdownMenuItem(
                           value: threads,
                           enabled:
@@ -96,7 +96,7 @@ class _VoiceSingleTranscriberPanelState
                     onChanged: (value) {
                       if (value != null)
                         setState(
-                          () => experiment.purchaseProfile = profile.copyWith(
+                          () => experiment.wholeTurnProfile = profile.copyWith(
                             threads: value,
                           ),
                         );
@@ -123,7 +123,7 @@ class _VoiceSingleTranscriberPanelState
                     value: profile.previewMs,
                     isExpanded: true,
                     items: [
-                      for (final ms in PurchaseVoiceProfile.previewIntervals)
+                      for (final ms in WholeTurnProfile.previewIntervals)
                         DropdownMenuItem(
                           value: ms,
                           child: Text(
@@ -136,7 +136,7 @@ class _VoiceSingleTranscriberPanelState
                     onChanged: (value) {
                       if (value != null)
                         setState(
-                          () => experiment.purchaseProfile = profile.copyWith(
+                          () => experiment.wholeTurnProfile = profile.copyWith(
                             previewMs: value,
                           ),
                         );
@@ -149,9 +149,8 @@ class _VoiceSingleTranscriberPanelState
                     onChanged: experiment.vadPackaged != true
                         ? null
                         : (value) => setState(
-                            () => experiment.purchaseProfile = profile.copyWith(
-                              vad: value,
-                            ),
+                            () => experiment.wholeTurnProfile = profile
+                                .copyWith(vad: value),
                           ),
                   ),
                   SwitchListTile(
@@ -159,7 +158,7 @@ class _VoiceSingleTranscriberPanelState
                     title: const Text('Pista de catálogo rotativa'),
                     value: profile.catalogHints,
                     onChanged: (value) => setState(
-                      () => experiment.purchaseProfile = profile.copyWith(
+                      () => experiment.wholeTurnProfile = profile.copyWith(
                         catalogHints: value,
                       ),
                     ),
@@ -178,14 +177,13 @@ class _VoiceSingleTranscriberPanelState
                     onChanged: !supportsVulkan
                         ? null
                         : (value) => setState(
-                            () => experiment.purchaseProfile = profile.copyWith(
-                              vulkan: value,
-                            ),
+                            () => experiment.wholeTurnProfile = profile
+                                .copyWith(vulkan: value),
                           ),
                   ),
                   TextButton(
                     onPressed: () => setState(() {
-                      experiment.purchaseProfile = const PurchaseVoiceProfile();
+                      experiment.wholeTurnProfile = const WholeTurnProfile();
                       experiment.turnDecoding = WholeTurnDecoding.beam5;
                     }),
                     child: const Text('Restaurar perfil de referencia'),

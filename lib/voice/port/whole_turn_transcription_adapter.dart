@@ -6,7 +6,7 @@ import '../../data/app_log.dart';
 import 'local_speech_transcription_adapter.dart'
     show LocalSpeechTranscriptionAdapter;
 import 'native_event_hub.dart';
-import 'purchase_voice_profile.dart';
+import 'whole_turn_profile.dart';
 import 'speech_transcription_port.dart';
 import 'voice_engine_diagnostics.dart';
 
@@ -33,7 +33,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     EventChannel? event,
     String? variant,
     WholeTurnDecoding? decoding,
-    PurchaseVoiceProfile? evaluation,
+    WholeTurnProfile? evaluation,
     this.maxCapture = defaultMaxCapture,
     this.transcriptionTimeout = defaultTranscriptionTimeout,
   }) : _method =
@@ -81,7 +81,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   WholeTurnDecoding get decoding =>
       _fixedDecoding ?? VoiceExperiment.instance.turnDecoding;
   final WholeTurnDecoding? _fixedDecoding;
-  final PurchaseVoiceProfile? _fixedEvaluation;
+  final WholeTurnProfile? _fixedEvaluation;
   bool _receivingPreview = false;
   final MethodChannel _method;
   final EventChannel _event;
@@ -201,8 +201,8 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     final profile =
         _fixedEvaluation ??
         (voiceDiagnosticsBuild
-            ? VoiceExperiment.instance.purchaseProfile
-            : const PurchaseVoiceProfile());
+            ? VoiceExperiment.instance.wholeTurnProfile
+            : const WholeTurnProfile());
     _receivingPreview = profile.previewMs > 0;
     try {
       final reply = await _method.invokeMethod<String>('start', {
@@ -214,7 +214,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         // silencio. ~2,4 caracteres por token con nombres de productos
         // (medido en HOST, 2026-11-10): 400 caracteres ≈ 170 tokens.
         'hints': profile.catalogHints
-            ? purchaseEvaluationHint(request.hints, generation)
+            ? wholeTurnEvaluationHint(request.hints, generation)
             : LocalSpeechTranscriptionAdapter.hintText(
                 request.hints,
                 maxChars: maxHintChars,
@@ -440,7 +440,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         metric.fallback == 'vulkan-inference' ||
         metric.fallback == 'vulkan-disabled') {
       experiment.vulkanDisabled = true;
-      experiment.purchaseProfile = experiment.purchaseProfile.copyWith(
+      experiment.wholeTurnProfile = experiment.wholeTurnProfile.copyWith(
         vulkan: false,
       );
     }

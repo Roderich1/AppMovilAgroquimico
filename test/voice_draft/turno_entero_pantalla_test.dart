@@ -1,5 +1,5 @@
 import 'package:agroquimicos/presentation/voice/voice_turn_experiment.dart';
-import 'package:agroquimicos/voice/port/purchase_voice_profile.dart';
+import 'package:agroquimicos/voice/port/whole_turn_profile.dart';
 import 'package:agroquimicos/voice/port/voice_engine_diagnostics.dart';
 import 'package:agroquimicos/voice/session/voice_session_controller.dart';
 import 'package:agroquimicos/voice/ui/voice_capture_screen.dart';
@@ -13,7 +13,7 @@ import '../voice/support/fake_speech_transcription_port.dart';
 void main() {
   setUp(() {
     VoiceExperiment.instance.reset();
-    VoiceExperiment.instance.purchaseProfile = const PurchaseVoiceProfile();
+    VoiceExperiment.instance.wholeTurnProfile = const WholeTurnProfile();
     VoiceExperiment.instance.clearTurnMetrics();
   });
 
@@ -66,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('6 hilos').last);
     await tester.pumpAndSettle();
-    expect(VoiceExperiment.instance.purchaseProfile.threads, 6);
+    expect(VoiceExperiment.instance.wholeTurnProfile.threads, 6);
     expect(find.text('Whisper base'), findsNothing);
 
     await tester.tap(find.byKey(const Key('voz-experimento-opciones')));

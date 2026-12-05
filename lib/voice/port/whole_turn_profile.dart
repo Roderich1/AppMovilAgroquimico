@@ -1,6 +1,6 @@
-/// Purchase evaluation settings snapshotted at the start of each dictation.
-final class PurchaseVoiceProfile {
-  const PurchaseVoiceProfile({
+/// Whole-turn evaluation settings snapshotted at the start of each dictation.
+final class WholeTurnProfile {
+  const WholeTurnProfile({
     this.threads = 4,
     this.previewMs = 0,
     this.vad = false,
@@ -16,13 +16,13 @@ final class PurchaseVoiceProfile {
   final bool vulkan;
   final bool catalogHints;
 
-  PurchaseVoiceProfile copyWith({
+  WholeTurnProfile copyWith({
     int? threads,
     int? previewMs,
     bool? vad,
     bool? vulkan,
     bool? catalogHints,
-  }) => PurchaseVoiceProfile(
+  }) => WholeTurnProfile(
     threads: threads ?? this.threads,
     previewMs: previewMs ?? this.previewMs,
     vad: vad ?? this.vad,
@@ -40,8 +40,8 @@ final class PurchaseVoiceProfile {
 }
 
 /// Baseline terms are used to separate the authorized catalog names from the
-/// fixed vocabulary delivered by the purchase form.
-const purchaseBaselineTerms = {
+/// fixed vocabulary delivered by the form.
+const _baselineHintTerms = {
   'bolivianos',
   'dólares',
   'litro',
@@ -58,7 +58,7 @@ const purchaseBaselineTerms = {
 
 /// Prices and amounts from the utterance never enter this list. Rotate the
 /// sorted unique names and keep complete entries within the character budget.
-String purchaseEvaluationHint(
+String wholeTurnEvaluationHint(
   List<String> hints,
   int turn, {
   int maxChars = 400,
@@ -84,7 +84,7 @@ String purchaseEvaluationHint(
   for (final raw in hints) {
     final name = raw.trim().replaceAll(RegExp(r'[\x00-\x1F]'), ' ');
     final normalized = name.toLowerCase();
-    if (name.isNotEmpty && !purchaseBaselineTerms.contains(normalized)) {
+    if (name.isNotEmpty && !_baselineHintTerms.contains(normalized)) {
       names.putIfAbsent(normalized, () => name);
     }
   }

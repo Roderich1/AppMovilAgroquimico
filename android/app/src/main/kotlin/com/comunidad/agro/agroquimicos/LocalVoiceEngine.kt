@@ -240,11 +240,7 @@ class LocalVoiceEngine(
     @Volatile private var whisper: Long = 0L
     @Volatile private var whisperBackend = "cpu"
     private var vadContext = 0L
-    private val backendPrefs = context.getSharedPreferences("voice_backend", Context.MODE_PRIVATE)
-    private val vulkanGuard = WhisperVulkanGuard(
-        read = { backendPrefs.getString("vulkan_52a939a", null) },
-        write = { backendPrefs.edit().putString("vulkan_52a939a", it).commit() },
-    )
+    private val vulkanGuard = WhisperVulkanGuard.forApp(context)
     private val vulkanCompiled by lazy {
         WhisperNative.available && runCatching { WhisperNative.vulkanCompiled() }.getOrDefault(false)
     }

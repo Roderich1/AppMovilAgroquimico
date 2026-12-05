@@ -1,5 +1,7 @@
 package com.comunidad.agro.agroquimicos
 
+import android.content.Context
+
 /** Barrera persistente antes de entrar al controlador nativo. */
 internal class WhisperVulkanGuard(
     private val read: () -> String?,
@@ -21,7 +23,16 @@ internal class WhisperVulkanGuard(
 
     val disabled: Boolean get() = read() == "disabled"
 
-    private companion object {
-        val lock = Any()
+    companion object {
+        private val lock = Any()
+        private const val KEY = "vulkan_52a939a"
+
+        fun forApp(context: Context): WhisperVulkanGuard {
+            val prefs = context.getSharedPreferences("voice_backend", Context.MODE_PRIVATE)
+            return WhisperVulkanGuard(
+                read = { prefs.getString(KEY, null) },
+                write = { prefs.edit().putString(KEY, it).commit() },
+            )
+        }
     }
 }

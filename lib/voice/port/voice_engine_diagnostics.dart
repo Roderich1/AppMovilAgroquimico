@@ -17,7 +17,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-import 'purchase_voice_profile.dart';
+import 'whole_turn_profile.dart';
 import 'review_discrepancy.dart';
 import 'review_selection.dart';
 
@@ -238,10 +238,10 @@ final class VoiceExperiment {
   static const _diagnosticThreads = int.fromEnvironment(
     'AGRO_VOICE_DIAG_THREADS',
   );
-  PurchaseVoiceProfile purchaseProfile = PurchaseVoiceProfile(
+  WholeTurnProfile wholeTurnProfile = WholeTurnProfile(
     threads:
         voiceDiagnosticsBuild &&
-            PurchaseVoiceProfile.threadOptions.contains(_diagnosticThreads)
+            WholeTurnProfile.threadOptions.contains(_diagnosticThreads)
         ? _diagnosticThreads
         : 4,
   );

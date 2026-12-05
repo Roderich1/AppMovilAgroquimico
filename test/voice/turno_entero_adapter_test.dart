@@ -1,5 +1,5 @@
 import 'package:agroquimicos/voice/port/local_speech_transcription_adapter.dart';
-import 'package:agroquimicos/voice/port/purchase_voice_profile.dart';
+import 'package:agroquimicos/voice/port/whole_turn_profile.dart';
 import 'package:agroquimicos/voice/port/speech_transcription_port.dart';
 import 'package:agroquimicos/voice/port/voice_engine_diagnostics.dart';
 import 'package:agroquimicos/voice/port/whole_turn_transcription_adapter.dart';
@@ -34,7 +34,7 @@ void main() {
 
   WholeTurnTranscriptionAdapter build({
     String? variant,
-    PurchaseVoiceProfile? evaluation,
+    WholeTurnProfile? evaluation,
   }) {
     calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(method, (call) async {
@@ -113,7 +113,7 @@ void main() {
     () async {
       final adapter = build(
         variant: 'small',
-        evaluation: const PurchaseVoiceProfile(
+        evaluation: const WholeTurnProfile(
           threads: 8,
           previewMs: 1200,
           vad: true,
@@ -171,9 +171,9 @@ void main() {
       final names = [
         for (var i = 0; i < 70; i++) 'Producto agrícola especial $i',
       ];
-      final first = purchaseEvaluationHint(names, 0);
+      final first = wholeTurnEvaluationHint(names, 0);
       final sorted = [...names]..sort();
-      final last = purchaseEvaluationHint(names, sorted.indexOf(names[62]));
+      final last = wholeTurnEvaluationHint(names, sorted.indexOf(names[62]));
       expect(first, startsWith('bolivianos, dólares'));
       expect(last, contains('precio unitario'));
       expect(last, contains('Producto agrícola especial 62'));
