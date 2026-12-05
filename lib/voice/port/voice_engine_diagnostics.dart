@@ -26,6 +26,12 @@ import 'review_selection.dart';
 /// existe.
 const voiceDiagnosticsBuild = bool.fromEnvironment('AGRO_VOICE_DIAG');
 
+/// The isolated QA build lets the evaluator inspect the latest raw result.
+bool get voiceRawQaEnabled =>
+    voiceDiagnosticsBuild &&
+    const bool.fromEnvironment('AGRO_VOICE_RAW_QA') &&
+    const String.fromEnvironment('AGRO_API_BASE_URL') == 'https://127.0.0.1:9';
+
 /// Diagnóstico activo: la compilación de diagnóstico o, sólo en pruebas, la
 /// habilitación explícita de [VoiceExperiment.debugAllowOutsideDiagnostics].
 bool get voiceDiagnosticsActive =>
@@ -261,6 +267,14 @@ final class VoiceExperiment {
 
   static const maxTurnMetrics = 50;
 
+  bool captureRawQa = false;
+  ({int turn, String text})? lastRawQa;
+
+  void recordRawQa(int turn, String? text) {
+    if (!voiceRawQaEnabled || !captureRawQa) return;
+    lastRawQa = text == null ? null : (turn: turn, text: text);
+  }
+
   void noteTurn(SingleTranscriberTurnMetric metric) {
     turnMetrics.add(metric);
     while (turnMetrics.length > maxTurnMetrics) {
@@ -275,6 +289,8 @@ final class VoiceExperiment {
     policyB = false;
     debugAllowOutsideDiagnostics = false;
     comparisonHints = const {};
+    captureRawQa = false;
+    lastRawQa = null;
   }
 }
 

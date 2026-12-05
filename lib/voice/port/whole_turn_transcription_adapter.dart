@@ -348,7 +348,11 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
       case 'turnText':
         _receivingPreview = false;
         final outcome = map['outcome'] as String? ?? 'error';
-        final text = (map['text'] as String?)?.trim() ?? '';
+        final rawText = map['text'] as String?;
+        if (voiceRawQaEnabled) {
+          VoiceExperiment.instance.recordRawQa(_generation, rawText);
+        }
+        final text = rawText?.trim() ?? '';
         final info =
             (map['info'] as Map?)?.cast<Object?, Object?>() ??
             const <Object?, Object?>{};

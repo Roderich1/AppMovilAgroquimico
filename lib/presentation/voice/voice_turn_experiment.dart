@@ -228,6 +228,22 @@ class _VoiceSingleTranscriberPanelState
                   style: theme.textTheme.bodySmall,
                 ),
               ),
+            if (voiceRawQaEnabled) ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Capturar transcripción cruda'),
+                subtitle: const Text('Sólo el último dictado en memoria.'),
+                value: experiment.captureRawQa,
+                onChanged: idle
+                    ? (value) => setState(() {
+                        experiment.captureRawQa = value;
+                        experiment.lastRawQa = null;
+                      })
+                    : null,
+              ),
+              if (experiment.lastRawQa case final raw?)
+                SelectableText(raw.text),
+            ],
           ],
         ),
       ),
