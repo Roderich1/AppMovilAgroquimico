@@ -215,6 +215,13 @@ static jstring decode_locked(
     p.no_context = true;          // nada de una frase anterior condiciona ésta
     p.no_timestamps = true;
     p.single_segment = true;
+#ifdef AGRO_EVAL_SHORT_CONTEXT
+    // Sólo la fase final de Compra. Conservar al menos 2,24 s de margen
+    // respecto al contexto de 512 cuadros de 20 ms.
+    if (abort != &g_abort && !preview && length <= 8 * WHISPER_SAMPLE_RATE) {
+        p.audio_ctx = 512;
+    }
+#endif
     p.suppress_blank = true;
     p.suppress_nst = true;        // sin [MÚSICA], (risas) ni símbolos
     p.temperature = 0.0f;
