@@ -24,7 +24,7 @@ add_library(agro_whisper SHARED
         ${CMAKE_CURRENT_SOURCE_DIR}/whisper_jni.c)
 target_compile_definitions(agro_whisper PUBLIC GGML_USE_CPU)
 target_compile_definitions(agro_whisper PRIVATE WHISPER_VERSION="${WHISPER_UPSTREAM_VERSION}")
-option(AGRO_EVAL_SHORT_CONTEXT "Use the short encoder context in isolated voice evaluation" OFF)
+option(AGRO_EVAL_SHORT_CONTEXT "Scale the purchase encoder context in isolated voice evaluation" OFF)
 if (AGRO_EVAL_SHORT_CONTEXT)
     target_compile_definitions(agro_whisper PRIVATE AGRO_EVAL_SHORT_CONTEXT)
 endif ()

@@ -3,11 +3,15 @@
 
 #include <stdbool.h>
 
-// 512 cuadros abarcan 10,24 s. Limitar la entrada a 8 s deja margen
-// sin retirar muestras del audio. Cero conserva el contexto del modelo.
+// Cada cuadro representa 20 ms. Los tramos dejan margen para el audio
+// completo ya procesado. Cero conserva el contexto del modelo.
 static inline int agro_purchase_context(int samples, int sample_rate, bool final_purchase) {
 #ifdef AGRO_EVAL_SHORT_CONTEXT
-    if (final_purchase && samples > 0 && samples <= 8 * sample_rate) return 512;
+    if (final_purchase && samples > 0) {
+        if (samples <= 8 * sample_rate) return 512;
+        if (samples <= 11 * sample_rate) return 768;
+        if (samples <= 15 * sample_rate) return 1024;
+    }
 #else
     (void) samples;
     (void) sample_rate;
