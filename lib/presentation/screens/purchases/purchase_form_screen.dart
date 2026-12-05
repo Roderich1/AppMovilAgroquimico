@@ -56,6 +56,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
   late final _formProvider = purchaseFormProvider(Object());
   final _controllers = PurchaseFormControllers();
   VoiceFormDictation<VoicePurchaseDraft>? _voice;
+  int _visibleVoicePending = 0;
   bool _canReadRef = true;
   PurchaseFormState _lastState = PurchaseFormState.initial();
   late final PurchaseFormVoiceAdapter _voiceTarget = PurchaseFormVoiceAdapter(
@@ -105,7 +106,11 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
   void _onVoice() {
     if (!mounted) return;
     final v = _voice;
-    if (v != null) _notifier.syncVoiceCompletion(v.completions);
+    if (v == null) return;
+    _notifier.syncVoiceCompletion(v.completions);
+    if (_visibleVoicePending != v.pendingCount) {
+      setState(() => _visibleVoicePending = v.pendingCount);
+    }
   }
 
   Future<void> _pickDate() async {

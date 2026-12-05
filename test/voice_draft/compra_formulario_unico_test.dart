@@ -407,6 +407,7 @@ void main() {
         await tester.ensureVisible(find.text(decision));
         await tester.tap(find.text(decision));
         await settle(tester);
+        expect(find.textContaining('Propuesta pendiente'), findsNothing);
         if (decision == 'Añadir otra línea') {
           expect(lineCount(), 2);
           expect(tester.widget<Text>(total).data, contains('57,00'));

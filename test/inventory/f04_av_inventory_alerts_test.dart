@@ -744,7 +744,7 @@ void main() {
     );
 
     test(
-      'el borrador de una compra tardía conserva vencimiento y número de lote',
+      'la compra tardía conserva vencimiento, lote y una repetición autorizada',
       () {
         final draft = PurchaseDraft(
           supplierId: 1,
@@ -761,7 +761,8 @@ void main() {
               lotNumber: 'B-9',
             ),
             PurchaseItemDraft(
-              productId: 5,
+              productId: 3,
+              allowRepeatedProduct: true,
               quantityBase: 1000,
               currency: CurrencyCode.bob,
               originalUnitPriceMinor: 500,
@@ -772,11 +773,14 @@ void main() {
         final raw = encodeLatePurchase(draft);
         // Una línea sin estos datos no los menciona: su JSON es el de antes.
         expect(raw.split('expiryDay').length - 1, 1);
+        expect(raw.split('allowRepeatedProduct').length - 1, 1);
         final decoded = decodeLatePurchase(raw);
         expect(decoded.items[0].expiryDay, '2027-01-31');
         expect(decoded.items[0].lotNumber, 'B-9');
+        expect(decoded.items[0].allowRepeatedProduct, isFalse);
         expect(decoded.items[1].expiryDay, isNull);
         expect(decoded.items[1].lotNumber, isNull);
+        expect(decoded.items[1].allowRepeatedProduct, isTrue);
       },
     );
   });
