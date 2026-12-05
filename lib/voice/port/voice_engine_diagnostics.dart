@@ -229,6 +229,7 @@ final class VoiceExperiment {
   WholeTurnDecoding turnDecoding = voiceDiagnosticsBuild
       ? switch (const int.fromEnvironment('AGRO_VOICE_DIAG_BEAM')) {
           1 => WholeTurnDecoding.greedy,
+          2 => WholeTurnDecoding.beam2,
           3 => WholeTurnDecoding.beam3,
           _ => defaultTurnDecoding,
         }
@@ -282,6 +283,9 @@ final class VoiceExperiment {
 enum WholeTurnDecoding {
   /// Voraz: lo que se usó hasta el 2026-11-10 (y la revisión por frases).
   greedy(1, 'voraz'),
+
+  /// Comparación en una compilación de diagnóstico.
+  beam2(2, 'haz2'),
 
   /// Comparación en una compilación de diagnóstico.
   beam3(3, 'haz3'),

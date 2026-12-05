@@ -204,7 +204,7 @@ static jstring decode_locked(
     struct whisper_full_params p = whisper_full_default_params(
             beam ? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY);
     if (beam) p.beam_search.beam_size = beam_size;
-    if (preview) p.greedy.best_of = 1;
+    if (!beam && abort != &g_abort) p.greedy.best_of = 1;
     p.print_realtime = false;
     p.print_progress = false;
     p.print_timestamps = false;
