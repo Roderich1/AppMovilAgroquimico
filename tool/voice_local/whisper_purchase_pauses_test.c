@@ -51,7 +51,11 @@ static void physical_fixture(const char *path) {
     const int size = agro_compact_purchase_pauses(input, NULL, count, rate);
     printf("%d -> %d muestras\n", count, size);
     assert(size < count);
-    assert(size <= 128000);
+    assert(size <= 80000);
+#ifdef AGRO_EVAL_SHORT_CONTEXT
+    assert(agro_purchase_context(count, rate, true) == 768);
+    assert(agro_purchase_context(size, rate, true) == 384);
+#endif
 }
 
 int main(int argc, char **argv) {
