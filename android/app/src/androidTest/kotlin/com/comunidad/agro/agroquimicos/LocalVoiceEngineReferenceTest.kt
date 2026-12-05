@@ -218,6 +218,79 @@ class LocalVoiceEngineReferenceTest {
     }
 
     @Test
+    fun evaluatePurchaseProfiles() {
+        val inputs = wavs("whole_")
+        val purchase = inputs.firstOrNull { it.startsWith("whole_eval_") }
+        assumeTrue("genere los WAV del banco integral", purchase != null)
+        val recorder = Recorder()
+        val ended = java.util.concurrent.LinkedBlockingQueue<Int>()
+        val listener = object : LocalVoiceEngine.Listener by recorder {
+            override fun onEnded(gen: Int, reason: String) {
+                recorder.onEnded(gen, reason)
+                ended.add(gen)
+            }
+        }
+        val nativeProfiles = linkedMapOf(
+            "reference" to WholeTurnProfile(),
+            "preview" to WholeTurnProfile(previewIntervalMs = 1200),
+            "beam3" to WholeTurnProfile(),
+            "threads2" to WholeTurnProfile(requestedThreads = 2),
+            "threads6" to WholeTurnProfile(requestedThreads = 6),
+            "threads8" to WholeTurnProfile(requestedThreads = 8),
+            "vad" to WholeTurnProfile(vad = true),
+            "catalog" to WholeTurnProfile(catalogHints = true),
+            "vulkan" to WholeTurnProfile(vulkan = true),
+            "combined" to WholeTurnProfile(previewIntervalMs = 1200, vad = true, catalogHints = true),
+        )
+        val selection = InstrumentationRegistry.getArguments().getString("purchaseProfile")
+        val planned = (if (selection != null) listOf(selection)
+            else listOf("reference", "preview", "beam3", "threads2", "threads6", "threads8", "vad", "catalog", "vulkan", "combined"))
+        var fixture = purchase!!
+        val engine = LocalVoiceEngine(context, listener) { WavSource(fixture, pace = true) }
+        try {
+            var gen = 400
+            fun step(file: String, label: String) {
+                fixture = file
+                val expected = gen++
+                engine.start(expected, "Calcio Marino, litros, bolivianos, precio unitario, cada litro, en total.",
+                    false, mode = LocalVoiceEngine.MODE_WHOLE, variant = "small",
+                    beamSize = if (label == "beam3") 3 else 5,
+                    wholeProfile = nativeProfiles.getValue(label).copy(collectResources = true), turnTimeoutMs = 80000)
+                assertEquals(expected, ended.poll(110, TimeUnit.SECONDS))
+                val outputs = recorder.of("turnText").filter { it.second.getInt("gen") == expected }
+                assertEquals("$label/$file", 1, outputs.size)
+                val output = outputs.single().second
+                val details = output.getJSONObject("info").put("case", file).put("label", label).put("turn", expected)
+                val publicMetrics = JSONObject(details.toString()).put("outcome", output.getString("outcome"))
+                android.util.Log.i("AgroVozEval", publicMetrics.toString())
+                File(context.getExternalFilesDir(null), "purchase-synthetic-eval.jsonl").appendText(
+                    publicMetrics.put("syntheticText", output.optString("text")).toString() + "\n",
+                )
+                assertEquals(0, details.getInt("droppedMs"))
+                if (file.startsWith("whole_eval_") && !file.contains("noise")) {
+                    assertEquals("$label infeasible", "ok", output.getString("outcome"))
+                }
+                if (label == "vulkan" && details.optString("effectiveBackend") == "cpu") {
+                    assertTrue(details.optString("fallback").startsWith("vulkan-"))
+                }
+            }
+            step(purchase, "reference")
+            repeat(if (selection == null) 2 else 1) { round ->
+                val labels = if (round == 0) planned else planned.reversed()
+                for (label in labels) step(purchase, label)
+            }
+            if (selection == null) {
+                for (file in inputs.filter { it.startsWith("whole_vad_") }) {
+                    step(file, "reference")
+                    step(file, "vad")
+                }
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
     fun cancelledTurnEmitsNothingAfterwards() {
         val file = wavs("p01").firstOrNull() ?: wavs("f").firstOrNull()
         assumeTrue(file != null)

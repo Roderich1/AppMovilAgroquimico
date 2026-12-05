@@ -42,6 +42,7 @@ void main() {
     final port = FakeSpeechTranscriptionPort(
       script: const [
         FakeTurn(
+          partials: ['Cuatro litros de Boro Foliar'],
           segment:
               'Compré Boro Foliar, dos litros a doce bolivianos, '
               'proveedor Agro Norte',
@@ -79,7 +80,15 @@ void main() {
 
     await tap('compra-completar-voz');
     await tap('voz-hablar');
+    final provisional = find.byKey(const Key('compra-voz-provisional'));
+    await waitFor(tester, provisional);
+    expect(
+      tester.widget<Text>(provisional).data,
+      'Cuatro litros de Boro Foliar',
+    );
+    expect(await rows('purchases'), isEmpty);
     await tap('voz-terminar');
+    expect(provisional, findsNothing);
     expect(find.textContaining('Boro Foliar'), findsWidgets);
     expect(await rows('purchases'), isEmpty);
 

@@ -62,11 +62,13 @@ int main(int argc, char **argv) {
 
     for (std::string row; std::getline(list, row);) {
         std::istringstream fields(row);
-        std::string id, path, threads, mode;
+        std::string id, path, threads, mode, beam_arg;
         std::getline(fields, id, '\t');
         std::getline(fields, path, '\t');
         std::getline(fields, threads, '\t');
-        std::getline(fields, mode);
+        std::getline(fields, mode, '\t');
+        std::getline(fields, beam_arg);
+        const int beam = beam_arg.empty() ? 5 : std::stoi(beam_arg);
         const auto pcm = read_pcm(path);
         const auto prep_start = Clock::now();
         const auto samples = prepare(pcm, mode == "trim");
@@ -74,8 +76,9 @@ int main(int argc, char **argv) {
         std::string text;
         double inference_ms = 0;
         if (!samples.empty()) {
-            auto p = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
-            p.beam_search.beam_size = 5;
+            auto p = whisper_full_default_params(beam > 1 ? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY);
+            p.beam_search.beam_size = beam;
+            if (beam == 1) p.greedy.best_of = 1;
             p.n_threads = std::stoi(threads);
             p.language = "es";
             p.no_context = true;
@@ -96,7 +99,7 @@ int main(int argc, char **argv) {
             for (char &ch : text) if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
         }
         std::cout << "{\"audio\":" << std::quoted(id) << ",\"mode\":" << std::quoted(mode)
-                  << ",\"threads\":" << threads << ",\"audioMs\":" << pcm.size() / 16.0
+                  << ",\"threads\":" << threads << ",\"beam\":" << beam << ",\"audioMs\":" << pcm.size() / 16.0
                   << ",\"processedAudioMs\":" << samples.size() / 16.0 << ",\"loadMs\":" << load_ms
                   << ",\"preprocessUs\":" << prep_us << ",\"inferenceMs\":" << inference_ms
                   << ",\"text\":" << std::quoted(text) << "}\n" << std::flush;
