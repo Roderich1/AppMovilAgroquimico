@@ -50,6 +50,20 @@ void main() {
     expect(line.price.value?.minorPerUnit, 2100);
   });
 
+  test(
+    'retiene el precio adelantado con una única línea y unidad compatible',
+    () {
+      final result = hear(
+        'A 27 bolivianos por litro, compré tres litros de Fofito Claro.',
+      );
+      final line = result.draft.lines.single;
+      expect(line.product.status, FieldStatus.ambiguous);
+      expect(line.product.candidates, [fosfito]);
+      expect(line.quantity.value?.thousandths, 3000);
+      expect(line.price.value?.minorPerUnit, 2700);
+    },
+  );
+
   test('el número comercial y un precio real de 84 son independientes', () {
     final line = hear(
       'Compré dos kilos de Azufre Nube 80, a 84 bolivianos, el kilo.',

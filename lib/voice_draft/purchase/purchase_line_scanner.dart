@@ -372,9 +372,16 @@ _Heard _scan(
     final product = line == null
         ? null
         : _resolveProduct(line.productHeard, products);
+    final units = switch (product?.state) {
+      ResolutionState.resolved => [product!.entry?.unit],
+      ResolutionState.ambiguous => product!.candidates.map(
+        (entry) => entry.unit,
+      ),
+      _ => const <CatalogUnit?>[],
+    };
     if (line != null &&
-        product?.state == ResolutionState.resolved &&
-        product?.entry?.unit == unitPrice.clause.perUnit &&
+        units.isNotEmpty &&
+        units.every((unit) => unit == unitPrice.clause.perUnit) &&
         line.quantity?.value?.unit.family == unitPrice.clause.perUnit &&
         line.prices.isEmpty &&
         out.loose.isEmpty) {
