@@ -352,11 +352,24 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
     }
     if (recipient != null) fields['recipient'] = recipient;
     if (fields.isEmpty) return null;
+    final quantityFamily = line.quantity.value?.unit.family;
+    final priceFamily = line.price.value?.perUnit;
+    final family =
+        quantityFamily == null ||
+            priceFamily == null ||
+            quantityFamily == priceFamily
+        ? quantityFamily ?? priceFamily
+        : null;
     return ProposedLine(
       fields,
       source: line.key,
       matchPurchase: true,
       explicitAddition: line.explicitAddition,
+      compatiblePurchaseProducts: {
+        if (family != null && (product == null || product.needsReview))
+          for (final candidate in catalog!.products)
+            if (candidate.unit == family) candidate.id,
+      },
     );
   }
 

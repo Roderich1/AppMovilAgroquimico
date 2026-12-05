@@ -77,12 +77,12 @@ class PurchaseRepository {
     if (draft.items.isEmpty) {
       throw BusinessRuleException('La compra necesita al menos un producto.');
     }
-    if (draft.items.map((item) => item.productId).toSet().length !=
-        draft.items.length) {
-      throw BusinessRuleException('No repita productos dentro de la compra.');
-    }
+    final products = <int>{};
     var purchaseTotal = 0;
     for (final item in draft.items) {
+      if (!products.add(item.productId) && !item.allowRepeatedProduct) {
+        throw BusinessRuleException('No repita productos dentro de la compra.');
+      }
       _validatePurchaseItem(item);
       purchaseTotal += subtotalMinor(
         quantityBase: item.quantityBase,

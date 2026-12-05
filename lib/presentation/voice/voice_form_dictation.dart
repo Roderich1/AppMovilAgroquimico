@@ -145,6 +145,10 @@ class VoiceFormDictation<S> extends ChangeNotifier {
 
   final Map<SlotRef, PendingChoice> _choices = {};
   final Map<SlotRef, PendingReview> _reviews = {};
+  final Set<PendingPurchaseLine> _purchaseLines = {};
+  Set<PendingPurchaseLine> _lastPurchaseLines = const {};
+
+  Iterable<PendingPurchaseLine> get pendingPurchaseLines => _purchaseLines;
 
   /// Valor del campo cuando se planteó cada revisión: si cambia, la persona
   /// la resolvió a mano.
@@ -166,12 +170,13 @@ class VoiceFormDictation<S> extends ChangeNotifier {
   bool get busy => _dictating;
 
   /// Elecciones o revisiones pendientes de un dictado.
-  bool get hasPending => _choices.isNotEmpty || _reviews.isNotEmpty;
+  bool get hasPending => pendingCount > 0;
 
   /// No se puede guardar: dictado en curso o algo por resolver.
   bool get blocksSave => busy || hasPending;
 
-  int get pendingCount => _choices.length + _reviews.length;
+  int get pendingCount =>
+      _choices.length + _reviews.length + _purchaseLines.length;
 
   bool get canUndo => !busy && _last != null;
 
@@ -193,6 +198,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
   /// Motivo por el que no se puede guardar, para mostrarlo junto al botón.
   String? get saveBlockReason {
     if (busy) return 'Termine o cancele el dictado antes de continuar.';
+    if (_purchaseLines.isNotEmpty) return 'Decida qué hacer con la propuesta.';
     if (hasPending) {
       final n = pendingCount;
       return n == 1
@@ -382,7 +388,11 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     final appliedAtUs = sinceFinish?.elapsedMicroseconds;
     final lineIds = <int, int>{
       for (var i = 0; i < proposal.lines.length; i++)
-        if (proposal.lines[i].source case final key?) key: plan.lineTargets[i],
+        if ((proposal.lines[i].source, plan.lineTargets[i]) case (
+          final key?,
+          final target?,
+        ))
+          key: target,
     };
     target.onDictationApplied(shadow, text, lineIds);
     _setPhase(
@@ -410,7 +420,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     }
   }
 
-  void _apply(MergePlan plan) {
+  void _apply(MergePlan plan, {bool extendLast = false}) {
     target.applyPlan(plan);
     for (final c in plan.changes) {
       _marks[c.slot] = VoiceMark(VoiceMarkKind.added, c.after);
@@ -436,11 +446,21 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       _reviews[r.slot] = r;
       _reviewBase[r.slot] = after.valueOf(r.slot).$2;
     }
+    _purchaseLines.addAll(plan.purchaseLines);
     if (!plan.changesNothing) {
-      _last = DictationRecord(changes: plan.changes, createdLines: created);
+      final previous = extendLast ? _last : null;
+      _last = DictationRecord(
+        changes: [...?previous?.changes, ...plan.changes],
+        createdLines: {...?previous?.createdLines, ...created},
+      );
       _lastPending = {
+        if (extendLast) ..._lastPending,
         for (final r in plan.reviews) r.slot,
         for (final c in plan.choices) c.slot,
+      };
+      _lastPurchaseLines = {
+        if (extendLast) ..._lastPurchaseLines,
+        ...plan.purchaseLines,
       };
     }
   }
@@ -468,12 +488,52 @@ class VoiceFormDictation<S> extends ChangeNotifier {
       parts.add('$lines ${lines == 1 ? 'línea añadida' : 'líneas añadidas'}');
     final pending = plan.choices.length + plan.reviews.length;
     if (pending > 0) parts.add('$pending por revisar');
+    if (plan.purchaseLines.isNotEmpty) parts.add('Propuesta por decidir');
     return [
       '${parts.join(', ')}.',
       if (pending > 0) 'Revise los campos marcados.',
       if (plan.keptEdited.isNotEmpty)
         'Se conservó lo que editó mientras se procesaba.',
     ].join(' ');
+  }
+
+  void discardPurchaseLine(PendingPurchaseLine pending) {
+    if (busy || !_purchaseLines.remove(pending)) return;
+    _setPhase(VoiceFormPhase.ready, message: 'Propuesta descartada.');
+  }
+
+  void resolvePurchaseLine(
+    PendingPurchaseLine pending, {
+    LineSnapshot? existing,
+  }) {
+    if (busy || !_purchaseLines.contains(pending)) return;
+    final now = target.snapshot();
+    final proposal = pending.proposal;
+    if (existing != null &&
+        (!pending.existing.contains(existing) ||
+            now.line(existing.id)?.fields[proposal.anchor] !=
+                existing.fields[proposal.anchor])) {
+      return;
+    }
+    _purchaseLines.remove(pending);
+    final line = ProposedLine(
+      {
+        for (final entry in proposal.fields.entries)
+          if (existing == null || entry.key != proposal.anchor)
+            entry.key: entry.value,
+      },
+      anchor: proposal.anchor,
+      existingLine: existing?.id,
+      explicitAddition: existing == null,
+    );
+    final plan = planVoiceMerge(
+      before: now,
+      now: now,
+      proposal: VoiceProposal(lines: [line]),
+      nextLineId: target.nextLineId(),
+    );
+    _apply(plan, extendLast: _lastPurchaseLines.contains(pending));
+    _setPhase(VoiceFormPhase.ready, message: _summary(plan));
   }
 
   /// La persona resuelve una elección: `useDictated` pone el valor dictado;
@@ -587,8 +647,10 @@ class VoiceFormDictation<S> extends ChangeNotifier {
     _reviews.removeWhere(
       (s, _) => touched.contains(s) || record.createdLines.containsKey(s.line),
     );
+    _purchaseLines.removeAll(_lastPurchaseLines);
     _last = null;
     _lastPending = const {};
+    _lastPurchaseLines = const {};
     final kept = plan.keptEdited.length;
     _setPhase(
       VoiceFormPhase.ready,

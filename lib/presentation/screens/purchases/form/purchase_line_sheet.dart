@@ -174,6 +174,7 @@ class PurchaseLineSheet extends StatelessWidget {
             items: data.products
                 .where(
                   (row) =>
+                      line.allowRepeatedProduct ||
                       !usedProductIds.contains(row['id']) ||
                       row['id'] == line.productId,
                 )

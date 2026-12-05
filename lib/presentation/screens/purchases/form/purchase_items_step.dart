@@ -161,6 +161,58 @@ List<Widget> buildPurchaseItemsStep({
       trailing: filled == 0 ? null : '$filled',
     ),
     const SizedBox(height: 10),
+    if (voice != null)
+      for (final pending in voice.pendingPurchaseLines)
+        Padding(
+          key: ObjectKey(pending),
+          padding: const EdgeInsets.only(bottom: 10),
+          child: NoticeBox(
+            tone: NoticeTone.warning,
+            text: [
+              'Propuesta pendiente',
+              for (final field in const ['product', 'quantity', 'price'])
+                if (pending.proposal.fields[field]?.display case final value?
+                    when value.isNotEmpty)
+                  value,
+            ].join(' · '),
+            action: Wrap(
+              spacing: 8,
+              children: [
+                for (final line in pending.existing)
+                  if (state.lines.any(
+                    (item) =>
+                        item.id == line.id &&
+                        item.productId == line.fields['product'],
+                  ))
+                    OutlinedButton(
+                      onPressed: voice.busy
+                          ? null
+                          : () => voice.resolvePurchaseLine(
+                              pending,
+                              existing: line,
+                            ),
+                      child: Text(
+                        pending.existing.length == 1
+                            ? 'Revisar la línea existente'
+                            : 'Revisar línea ${state.lines.indexWhere((item) => item.id == line.id) + 1}',
+                      ),
+                    ),
+                OutlinedButton(
+                  onPressed: voice.busy
+                      ? null
+                      : () => voice.resolvePurchaseLine(pending),
+                  child: const Text('Añadir otra línea'),
+                ),
+                TextButton(
+                  onPressed: voice.busy
+                      ? null
+                      : () => voice.discardPurchaseLine(pending),
+                  child: const Text('Descartar la propuesta'),
+                ),
+              ],
+            ),
+          ),
+        ),
     if (!onlyBlank)
       for (var index = 0; index < state.lines.length; index++)
         Padding(
@@ -290,16 +342,17 @@ class PurchaseItemsTotal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const key = Key('purchase-items-total');
-    final filled = state.lines
+    final nonBlank = state.lines
         .where(
           (line) => !line.isBlank(
             touchedByVoice: voice?.touchesLine(line.id) ?? false,
           ),
         )
         .toList();
+    final filled = nonBlank.where((line) => line.productId != null).toList();
     if (filled.isEmpty) {
-      return const TotalLine(
-        label: 'Total',
+      return TotalLine(
+        label: nonBlank.isEmpty ? 'Total' : 'Total · falta un producto',
         amount: '—',
         muted: true,
         amountKey: key,

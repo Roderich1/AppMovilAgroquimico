@@ -66,6 +66,7 @@ class PurchaseLineData {
   const PurchaseLineData({
     required this.id,
     this.productId,
+    this.allowRepeatedProduct = false,
     this.currency = CurrencyCode.bob,
     this.quantityText = '',
     this.priceText = '',
@@ -84,6 +85,7 @@ class PurchaseLineData {
   /// para saber qué línea completó o añadió.
   final int id;
   final int? productId;
+  final bool allowRepeatedProduct;
   final CurrencyCode currency;
   final String quantityText;
   final String priceText;
@@ -134,11 +136,13 @@ class PurchaseLineData {
 
   int get unitBob => convertedUnitPriceBobMinor(priceMinor, exchangeRateScaled);
 
-  int get subtotalBob => subtotalMinor(
-    quantityBase: quantityBase,
-    unitPriceMinor: priceMinor,
-    fxScaled: exchangeRateScaled,
-  );
+  int get subtotalBob => productId == null
+      ? 0
+      : subtotalMinor(
+          quantityBase: quantityBase,
+          unitPriceMinor: priceMinor,
+          fxScaled: exchangeRateScaled,
+        );
 
   int get assignedBase => allocations.fold(
     0,
@@ -217,6 +221,7 @@ class PurchaseLineData {
     List<AllocationLineData>? allocations,
   }) => PurchaseLineData(
     id: id,
+    allowRepeatedProduct: allowRepeatedProduct,
     productId: identical(productId, _absent)
         ? this.productId
         : productId as int?,
