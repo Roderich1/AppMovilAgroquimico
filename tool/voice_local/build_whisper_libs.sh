@@ -2,6 +2,7 @@
 # Compila `libagro_whisper.so` (whisper.cpp + puente JNI) para el APK.
 #
 #   bash tool/voice_local/build_whisper_libs.sh [abi ...]   # por defecto arm64-v8a x86_64
+#   AGRO_VOICE_VULKAN=1 bash tool/voice_local/build_whisper_libs.sh arm64-v8a
 #
 # Deja las `.so` en `android/app/src/main/jniLibs/<abi>/` (ignorado por git).
 # whisper.cpp se obtiene en el commit FIJADO del banco híbrido
@@ -34,10 +35,18 @@ SRC="$WORK/whisper.cpp-$COMMIT"
 
 STRIP=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip* | head -1)
 for ABI in "${ABIS[@]}"; do
-  BUILD="$WORK/build-$ABI"
-  extra=()
+  VULKAN=${AGRO_VOICE_VULKAN:-0}
+  BUILD="$WORK/build-$ABI-vulkan-$VULKAN"
+  extra=(-DGGML_VULKAN="$VULKAN")
   [ "$ABI" = x86_64 ] && extra=(-DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON)
-  rm -rf "$BUILD"
+  if [ "$VULKAN" = 1 ]; then
+    extra+=(-DGGML_VULKAN=ON)
+    [ -z "${AGRO_VULKAN_HEADERS:-}" ] || extra+=("-DVulkan_INCLUDE_DIR=$AGRO_VULKAN_HEADERS")
+    [ -z "${AGRO_VULKAN_LIBRARY:-}" ] || extra+=("-DVulkan_LIBRARY=$AGRO_VULKAN_LIBRARY")
+    [ -z "${AGRO_VULKAN_GLSLC:-}" ] || extra+=("-DVulkan_GLSLC_EXECUTABLE=$AGRO_VULKAN_GLSLC")
+    [ -z "${AGRO_SPIRV_HEADERS_DIR:-}" ] || extra+=("-DSPIRV-Headers_DIR=$AGRO_SPIRV_HEADERS_DIR")
+    [ -z "${AGRO_SPIRV_INCLUDE:-}" ] || extra+=("-DAGRO_SPIRV_INCLUDE=$AGRO_SPIRV_INCLUDE")
+  fi
   "$CMAKE_BIN" -S "$HERE/android/app/src/main/cpp" -B "$BUILD" -G Ninja \
     -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
@@ -46,8 +55,13 @@ for ABI in "${ABIS[@]}"; do
     -DWHISPER_SRC="$SRC" > "$BUILD.log" 2>&1 || { tail -20 "$BUILD.log"; exit 1; }
   "$CMAKE_BIN" --build "$BUILD" -j 8 >> "$BUILD.log" 2>&1 || { tail -30 "$BUILD.log"; exit 1; }
   OUT="$HERE/android/app/src/main/jniLibs/$ABI"
-  rm -rf "$OUT"; mkdir -p "$OUT"
+  mkdir -p "$OUT"
   cp "$BUILD/libagro_whisper.so" "$BUILD"/_deps/ggml-build/src/libggml*.so "$OUT/"
+  if [ "$VULKAN" = 1 ]; then
+    cp "$BUILD"/_deps/ggml-build/src/ggml-vulkan/libggml-vulkan.so "$OUT/"
+  else
+    rm -f "$OUT/libggml-vulkan.so"
+  fi
   "$STRIP" --strip-unneeded "$OUT"/*.so
   echo "== $ABI =="; ls -l "$OUT" | awk 'NR>1{print $5, $9}'
 done
