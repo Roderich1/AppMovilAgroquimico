@@ -13,10 +13,16 @@ import 'presentation/screens/union/union_updates.dart';
 import 'services/auth/existing_session_providers.dart';
 import 'services/auth/existing_session_startup.dart';
 import 'services/auth/first_activation_providers.dart';
+import 'voice/port/voice_engine_diagnostics.dart' show configureVoiceRawQa;
 import 'voice/voice_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  configureVoiceRawQa(
+    isolated:
+        const String.fromEnvironment('AGRO_API_BASE_URL') ==
+        'https://127.0.0.1:9',
+  );
   // Prepara el diagnóstico local antes de arrancar, para que cualquier fallo
   // durante el primer render quede registrado.
   await AppLog.init();

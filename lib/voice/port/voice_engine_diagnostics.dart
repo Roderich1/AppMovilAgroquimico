@@ -26,11 +26,17 @@ import 'review_selection.dart';
 /// existe.
 const voiceDiagnosticsBuild = bool.fromEnvironment('AGRO_VOICE_DIAG');
 
-/// The isolated QA build lets the evaluator inspect the latest raw result.
-bool get voiceRawQaEnabled =>
-    voiceDiagnosticsBuild &&
-    const bool.fromEnvironment('AGRO_VOICE_RAW_QA') &&
-    const String.fromEnvironment('AGRO_API_BASE_URL') == 'https://127.0.0.1:9';
+bool _rawQaEnabled = false;
+
+/// Sólo la inicialización de una instalación aislada puede habilitar la vista.
+bool get voiceRawQaEnabled => _rawQaEnabled;
+
+void configureVoiceRawQa({required bool isolated}) {
+  _rawQaEnabled =
+      isolated &&
+      voiceDiagnosticsBuild &&
+      const bool.fromEnvironment('AGRO_VOICE_RAW_QA');
+}
 
 /// Diagnóstico activo: la compilación de diagnóstico o, sólo en pruebas, la
 /// habilitación explícita de [VoiceExperiment.debugAllowOutsideDiagnostics].
