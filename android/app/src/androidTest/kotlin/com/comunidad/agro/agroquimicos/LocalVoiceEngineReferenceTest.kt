@@ -223,7 +223,7 @@ class LocalVoiceEngineReferenceTest {
                 assertTrue(timing.getLong("encoderUs") > 0)
                 val phases = listOf("melUs", "encoderUs", "promptUs", "decoderUs", "batchDecoderUs", "samplingUs")
                 assertTrue("cada invocación debe tener sus propios contadores",
-                    phases.sumOf { timing.getLong(it) } <= timing.getLong("whisperFullUs"))
+                    phases.sumOf { timing.getLong(it) } <= timing.getLong("nativeDecodeUs"))
                 android.util.Log.i("AgroVozSynthetic", timing.toString())
             }
         } finally {

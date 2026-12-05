@@ -466,7 +466,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         'decodeTimeoutMs',
         'inferenceUs',
         'jniPrepareUs',
-        'whisperFullUs',
+        'nativeDecodeUs',
         'jniReturnUs',
         'encoderContextFrames',
         'resourceMetricsUs',

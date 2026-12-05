@@ -1188,7 +1188,7 @@ class LocalVoiceEngine(
                     stats["cpuI8mm"] = features and 8 != 0
                 }
                 listOf("jniWaitUs", "melUs", "encoderUs", "promptUs", "decoderUs", "batchDecoderUs", "samplingUs",
-                    "jniPrepareUs", "whisperFullUs", "jniReturnUs", "encoderContextFrames")
+                    "jniPrepareUs", "nativeDecodeUs", "jniReturnUs", "encoderContextFrames")
                     .forEachIndexed { index, name -> timings?.get(index)?.takeIf { it >= 0 }?.let { stats[name] = it } }
                 stats["resourceMetricsUs"] = (SystemClock.elapsedRealtimeNanos() - resourcesAtNs) / 1000
             }
