@@ -33,6 +33,10 @@ PurchaseInterpretation interpretPurchase(
   final purchaseWithPayment = startsWithPayment && leadingTotal != null
       ? _scan(words, catalog.products, leadingTotal: leadingTotal)
       : null;
+  final withTrailingPayment =
+      !startsWithPayment && words.any(_pastPayment.contains)
+      ? _scan(words, catalog.products, leadingTotal: leadingTotal)
+      : null;
   final hasProduct =
       purchaseWithPayment?.lines.any(
         (line) =>
@@ -40,7 +44,13 @@ PurchaseInterpretation interpretPurchase(
             ResolutionState.missing,
       ) ??
       false;
-  final intent = classifyIntent(hasProduct ? words.sublist(1) : words);
+  final attachedPayment = withTrailingPayment?.lines.length == 1
+      ? withTrailingPayment?.trailingPayment
+      : null;
+  final intent = classifyIntent([
+    for (var i = hasProduct ? 1 : 0; i < words.length; i++)
+      if (i != attachedPayment) words[i],
+  ]);
   if (intent != VoiceIntent.purchase && intent != VoiceIntent.none) {
     return PurchaseInterpretation(
       draft: current,
@@ -126,12 +136,23 @@ PurchaseInterpretation interpretPurchase(
 
   final heard =
       purchaseWithPayment ??
+      withTrailingPayment ??
       _scan(words, catalog.products, leadingTotal: leadingTotal);
   final added = <int>{};
   final notices = <String>[];
   final traced = <String>[];
   for (final line in heard.lines) {
     final product = _lineProduct(line, catalog.products);
+    if (line.price != null &&
+        _missingCommercialNumber(line.productHeard, product)) {
+      line.price = DraftField.ambiguous(
+        candidates: const [],
+        heard: line.price!.heard ?? '',
+        message:
+            'El nombre del catálogo incluye un número que no se oyó. '
+            'Elija el producto y escriba el precio por unidad.',
+      );
+    }
     final heardUnit = line.priceUnitHeard;
     final productUnit = product.value?.unit;
     if (heardUnit != null &&
@@ -175,6 +196,7 @@ PurchaseInterpretation interpretPurchase(
     } else {
       final created = VoicePurchaseLine(
         key: draft.nextLineKey,
+        explicitAddition: line.explicitNew,
         product: product,
         quantity: line.quantity ?? const DraftField.missing(),
         price:
@@ -261,6 +283,17 @@ PurchaseInterpretation interpretPurchase(
           : 'sin-cambios',
     ),
   );
+}
+
+bool _missingCommercialNumber(String heard, DraftField<CatalogEntry> product) {
+  if (product.isResolved || product.candidates.isEmpty) return false;
+  final name = canonicalTokens(heard);
+  return product.candidates.every((candidate) {
+    final full = canonicalTokens(candidate.name);
+    return full.length > name.length &&
+        _sameWords(full.take(name.length).toList(), name) &&
+        full.skip(name.length).every((word) => readNumberAt([word], 0) != null);
+  });
 }
 
 DraftField<CatalogEntry> _lineProduct(

@@ -118,6 +118,17 @@ _PriceClause? _readClause(
   } else if (!connector) {
     return null;
   }
+  // Una pausa entre la moneda y un modificador de precio no es una palabra.
+  if (currencyIndex != null &&
+      k + 1 < words.length &&
+      words[k] == ',' &&
+      (_priceUnitAt(words, k + 1) != null ||
+          words[k + 1] == 'total' ||
+          (k + 2 < words.length &&
+              words[k + 1] == 'en' &&
+              words[k + 2] == 'total'))) {
+    k++;
+  }
   var form = _PerUnit.none;
   CatalogUnit? perUnit;
   var total = false;

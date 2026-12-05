@@ -23,6 +23,7 @@ final class _Heard {
   final lines = <_HeardLine>[];
   final loose = <_PriceClause>[];
   var sawMeasure = false;
+  int? trailingPayment;
 }
 
 const _another = {'otro', 'otra', 'otros', 'otras'};
@@ -194,7 +195,7 @@ _Heard _scan(
       continue;
     }
     var m = _purchaseMeasure(words, i);
-    if (m != null && (!m.isValid || words[i] == 'cien')) {
+    if (m != null && m.unitIndex > i + 1) {
       // Si el número final de un nombre se leyó junto con la cantidad,
       // sólo se separan cuando el catálogo confirma el nombre completo.
       final unitIndex = m.unitIndex;
@@ -298,6 +299,11 @@ _Heard _scan(
           nameEnd--;
         }
         if (nameEnd - nameStart > 1 &&
+            _resolveProduct(
+                  words.sublist(nameStart, nameEnd).join(' '),
+                  products,
+                ).state !=
+                ResolutionState.resolved &&
             resolveName(words[nameEnd - 1], products).state ==
                 ResolutionState.missing) {
           nameEnd--;
@@ -337,11 +343,13 @@ _Heard _scan(
     }
     if (clause != null) {
       line.prices.add(clause);
-      final next = _followingClause(words, clause.end);
+      final payment = _trailingPaymentTotal(words, clause.end);
+      final next = payment?.clause ?? _followingClause(words, clause.end);
       if (line.prices.length == 1 &&
           next != null &&
           (clause.total || _complete(clause))) {
         line.prices.add(next);
+        out.trailingPayment = payment?.start;
       }
       j = line.prices.last.end;
     }
@@ -419,6 +427,30 @@ _Heard _scan(
   return out;
 }
 
+({int start, _PriceClause clause})? _trailingPaymentTotal(
+  List<String> words,
+  int from,
+) {
+  var p = from;
+  while (p < words.length && const {',', 'y'}.contains(words[p])) {
+    p++;
+  }
+  if (p == words.length || !_pastPayment.contains(words[p])) return null;
+  final intro = _totalLeadEnd(words, p + 1);
+  final clause = _readClause(
+    words,
+    intro ?? p + 1,
+    totalSaidBefore: intro != null,
+  );
+  if (clause == null ||
+      !clause.total ||
+      clause.kindsContradict ||
+      words.skip(clause.end).any((word) => word != ',')) {
+    return null;
+  }
+  return (start: p, clause: clause);
+}
+
 _PriceClause? _followingClause(List<String> words, int from) {
   var p = from;
   while (p < words.length &&
@@ -436,9 +468,9 @@ _PriceClause? _followingClause(List<String> words, int from) {
   }
   if (p >= words.length) return null;
   var t = p;
-  if (t < words.length && const {'en', 'para'}.contains(words[t])) t++;
+  if (t < words.length && const {'en', 'para', 'por'}.contains(words[t])) t++;
   final afterTotal = _totalLeadEnd(words, t);
-  if (afterTotal != null && _numberThenCurrency(words, afterTotal)) {
+  if (afterTotal != null) {
     return _readClause(words, afterTotal, totalSaidBefore: true);
   }
   if (_priceConnectors.contains(words[p]) || words[p] == 'precio') {
