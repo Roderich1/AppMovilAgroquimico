@@ -101,6 +101,7 @@ flutter:
     - assets/licenses/integration_test/animal_sniffer/
     - assets/licenses/whisper_model/
     - assets/licenses/silero_vad/
+    - assets/licenses/vulkan_headers/
     - assets/licenses/fonts/dm_sans/
     - assets/licenses/fonts/bricolage_grotesque/
 

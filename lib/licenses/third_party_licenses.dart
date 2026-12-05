@@ -150,6 +150,18 @@ const thirdPartyNotices = <ThirdPartyNotice>[
         'Se incluyen en la APK de evaluación para delimitar el habla.',
     assets: ['assets/licenses/silero_vad/LICENSE'],
   ),
+  ThirdPartyNotice(
+    package: 'Khronos Vulkan-Headers y SPIRV-Headers',
+    note:
+        'Encabezados empleados en la compilación experimental de Vulkan. '
+        'Se usa la opción MIT para los encabezados Vulkan y se conserva el '
+        'aviso de Khronos de spirv.hpp del NDK.',
+    assets: [
+      'assets/licenses/vulkan_headers/LICENSE.md',
+      'assets/licenses/vulkan_headers/MIT.txt',
+      'assets/licenses/vulkan_headers/SPIRV-NOTICE',
+    ],
+  ),
   // Rediseño móvil (2026-11-12): tipografías de la interfaz, dentro de la APK
   // en assets/fonts/. Son instancias estáticas (pesos fijos) de las fuentes
   // variables de google/fonts; el procedimiento está en assets/licenses/
