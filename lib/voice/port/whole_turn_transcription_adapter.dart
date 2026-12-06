@@ -73,7 +73,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   final Duration maxCapture;
   final Duration transcriptionTimeout;
 
-  static const _purchaseProfile = WholeTurnProfile(
+  static const _defaultProfile = WholeTurnProfile(
     threads: 8,
     catalogHints: true,
   );
@@ -209,7 +209,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         _fixedEvaluation ??
         (voiceDiagnosticsBuild
             ? VoiceExperiment.instance.wholeTurnProfile
-            : _purchaseProfile);
+            : _defaultProfile);
     _receivingPreview = profile.previewMs > 0;
     try {
       final reply = await _method.invokeMethod<String>('start', {
