@@ -9,8 +9,9 @@ import '../../voice/voice_providers.dart';
 /// cierre del bloque F09): turno entero con un solo transcriptor, Whisper
 /// small (multilingüe, q5_1) con haz de 5, español, sin traducción,
 /// temperatura 0 y sin reintentos. El turno usa CPU con hasta ocho hilos
-/// disponibles y una pista rotativa de catálogo. El registro requiere
-/// revisión explícita. Con `false`, la compra usa la ruta por frases
+/// disponibles, una pista rotativa de catálogo, detección de voz Silero
+/// y compresión de pausas internas. El registro requiere revisión
+/// explícita. Con `false`, la compra usa la ruta por frases
 /// (Vosk + revisión).
 const purchaseVoiceWholeTurn = true;
 

@@ -75,7 +75,9 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
 
   static const _defaultProfile = WholeTurnProfile(
     threads: 8,
+    vad: true,
     catalogHints: true,
+    compactPauses: true,
   );
 
   /// Caracteres máximos de la pista del turno entero.

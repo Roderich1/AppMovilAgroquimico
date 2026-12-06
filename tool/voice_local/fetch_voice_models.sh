@@ -2,7 +2,7 @@
 # Deja los modelos de voz local listos para empaquetar en el APK.
 #
 #   bash tool/voice_local/fetch_voice_models.sh [base|small|both|none]
-#   AGRO_VOICE_VAD=1 bash tool/voice_local/fetch_voice_models.sh both
+#   AGRO_VOICE_VAD=0 bash tool/voice_local/fetch_voice_models.sh both  # comparación sin Silero
 #
 #   both  (por defecto) Vosk small-es 0.42 + Whisper base q5_1 (revisión por
 #                       frases de aplicación y planificación) + Whisper small
@@ -11,6 +11,7 @@
 #                       disponible (necesita small)
 #   small               Vosk + Whisper small como revisión
 #   none                sólo Vosk, sin segunda pasada
+#   small y both incluyen Silero para Compra por voz por defecto.
 #
 # Es la ÚNICA forma de elegir los modelos empaquetados: la app lee el
 # manifiesto (nombre y variante) y no cambia de modelo por su cuenta. Con
@@ -58,7 +59,11 @@ fetch() { # archivo url sha
 fetch "$VOSK.zip" "$VOSK_URL" "$VOSK_SHA"
 VAD_FILE=
 VAD_URL=
-if [ "${AGRO_VOICE_VAD:-0}" = 1 ]; then
+VAD_DEFAULT=0
+case "$REVIEW" in
+  small|both) VAD_DEFAULT=1 ;;
+esac
+if [ "${AGRO_VOICE_VAD:-$VAD_DEFAULT}" = 1 ]; then
   VAD_FILE=ggml-silero-v6.2.0.bin
   VAD_URL=https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/$VAD_FILE
   fetch "$VAD_FILE" "$VAD_URL" 2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987
