@@ -23,8 +23,9 @@ void main() {
     name: 'Mancozeb DEMO',
     unit: CatalogUnit.kilogram,
   );
+  const boro = CatalogEntry(id: 3, name: 'Boro/HA', unit: CatalogUnit.liter);
   const catalog = VoiceCatalog(
-    products: [insecticida, mancozeb],
+    products: [insecticida, mancozeb, boro],
     suppliers: [],
     people: [CatalogEntry(id: 20, name: 'Rosa Mamani F09')],
     activeCampaign: CatalogEntry(id: 30, name: 'Campaña'),
@@ -47,6 +48,29 @@ void main() {
   }
 
   group('aplicación', () {
+    test('un turno entero enlaza el producto después de una pausa', () {
+      final d = apply([
+        'Apliqué 2 litros. De Insecticida DEMO, y medio kilo de Mancozeb DEMO.',
+      ]);
+      expect(d.lines.map((line) => line.product.value), [
+        insecticida,
+        mancozeb,
+      ]);
+      expect(d.lines.map((line) => line.quantity.value), [
+        const SpokenAmount(2000, SpokenUnit.liter),
+        const SpokenAmount(500, SpokenUnit.kilogram),
+      ]);
+    });
+
+    test('una dosis con pausa o con barra no es una cantidad aplicada', () {
+      for (final text in [
+        'Apliqué dos litros, por hectárea de Insecticida DEMO.',
+        'Apliqué 2 L/ha de Insecticida DEMO.',
+      ]) {
+        expect(apply([text]).lines, isEmpty, reason: text);
+      }
+    });
+
     test('repetir «apliqué … de» sin producto deja una sola línea que espera '
         'y el producto la completa', () {
       final d = apply([
@@ -56,6 +80,11 @@ void main() {
       ]);
       expect(d.lines, hasLength(1));
       expect(d.lines.single.product.value, insecticida);
+    });
+
+    test('la barra en un nombre comercial conserva el producto', () {
+      final d = apply(['Apliqué un litro de Boro/HA.']);
+      expect(d.lines.single.product.value, boro);
     });
 
     test('repetir un producto fuera del catálogo no lo duplica', () {

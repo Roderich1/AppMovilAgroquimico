@@ -45,7 +45,18 @@ ApplicationInterpretation interpretApplication(
   VoiceApplicationDraft current,
   VoiceCatalog catalog,
 ) {
-  final words = tokenize(text);
+  final words = tokenize(
+    text.replaceAllMapped(
+      RegExp(
+        r'(\p{L}+)\s*/\s*(ha|hect[aá]reas?)\b',
+        caseSensitive: false,
+        unicode: true,
+      ),
+      (match) => unitWord(match[1]!.toLowerCase()) == null
+          ? match[0]!
+          : '${match[1]} por ${match[2]}',
+    ),
+  );
   final intent = classifyIntent(words);
   if (intent != VoiceIntent.application && intent != VoiceIntent.none) {
     return ApplicationInterpretation(
@@ -357,15 +368,22 @@ List<_HeardLine> _lines(List<String> words) {
       continue;
     }
     final unit = unitWord(m.unitWord)!;
+    // Whisper puede puntuar una pausa antes de «por hectárea» o «de».
+    final afterPause = m.end < words.length && words[m.end] == ','
+        ? m.end + 1
+        : m.end;
     // «dos litros por hectárea» es una dosis, no una cantidad aplicada.
-    if (m.end + 1 < words.length &&
-        words[m.end] == 'por' &&
-        hectareWords.contains(words[m.end + 1])) {
-      i = m.end + 2;
+    if (afterPause + 1 < words.length &&
+        words[afterPause] == 'por' &&
+        hectareWords.contains(words[afterPause + 1])) {
+      i = afterPause + 2;
       continue;
     }
     var j = m.end;
-    if (j < words.length && (words[j] == 'de' || words[j] == 'del')) j++;
+    if (afterPause < words.length &&
+        (words[afterPause] == 'de' || words[afterPause] == 'del')) {
+      j = afterPause + 1;
+    }
     final product = <String>[];
     while (j < words.length &&
         !const {

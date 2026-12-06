@@ -2,10 +2,12 @@ import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/domain/models.dart';
 import 'package:agroquimicos/presentation/widgets/forms/adaptive_entity_picker.dart';
+import 'package:agroquimicos/voice/port/local_speech_transcription_adapter.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';
 import 'package:agroquimicos/presentation/screens/applications/application_form_screen.dart'
     show applicationPersonLabel;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -27,7 +29,7 @@ void main() {
   Future<AppDatabase> open(
     WidgetTester tester,
     String name,
-    List<FakeTurn> script, {
+    List<FakeTurn>? script, {
     bool stock = true,
     bool withPlan = false,
   }) async {
@@ -47,19 +49,23 @@ void main() {
         );
       }
     });
-    port = FakeSpeechTranscriptionPort(script: script, repeatLast: false);
+    if (script != null) {
+      port = FakeSpeechTranscriptionPort(script: script, repeatLast: false);
+    }
     final c = await pumpModeApp(
       tester,
       s.database,
       extraOverrides: [
-        speechPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
-        wholeTurnPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
+        if (script != null) ...[
+          speechPortFactoryProvider.overrideWith(
+            (ref) =>
+                () => port,
+          ),
+          wholeTurnPortFactoryProvider.overrideWith(
+            (ref) =>
+                () => port,
+          ),
+        ],
       ],
     );
     c.read(routerProvider).push('/aplicaciones/nueva');
@@ -143,6 +149,89 @@ void main() {
     await settle(tester);
     expect(await count(tester, db, 'applications'), 1);
     expect(await count(tester, db, 'inventory_movements'), movements + 1);
+  });
+
+  testWidgets('la ruta normal pide Small con el perfil completo y usa la '
+      'pista de aplicaciones en el canal nativo', (tester) async {
+    const commands = MethodChannel(
+      LocalSpeechTranscriptionAdapter.methodChannelName,
+    );
+    const events = MethodChannel(
+      LocalSpeechTranscriptionAdapter.eventChannelName,
+    );
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final starts = <Map<Object?, Object?>>[];
+    messenger.setMockMethodCallHandler(events, (_) async => null);
+    messenger.setMockMethodCallHandler(commands, (call) async {
+      switch (call.method) {
+        case 'describe':
+          return {
+            'reviewAvailable': true,
+            'reviewVariants': ['small'],
+            'reviewModels': {'small': 'whisper-small-q5_1'},
+          };
+        case 'start':
+          starts.add((call.arguments as Map).cast<Object?, Object?>());
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(commands, null);
+      messenger.setMockMethodCallHandler(events, null);
+    });
+
+    final db = await open(tester, 'a-turno-nativo-simulado', null);
+    await openPanel(tester);
+    await tapKey(tester, 'voz-hablar');
+    final start = starts.single;
+    expect(start['mode'], 'whole');
+    expect(start['variant'], 'small');
+    expect(start['beamSize'], 5);
+    expect(start['wholeThreads'], 8);
+    expect(start['previewIntervalMs'], 0);
+    expect(start['wholeVad'], isTrue);
+    expect(start['wholeCompactPauses'], isTrue);
+    expect(start['wholeVulkan'], isFalse);
+    expect(start['wholeCatalogHints'], isTrue);
+    final hints = start['hints'] as String;
+    expect(hints, startsWith('chaco, hectárea, hectáreas'));
+    expect(hints, contains('por hectárea'));
+    expect(hints, contains('Glifosato'));
+    expect(hints, contains('Chaco titular'));
+    expect(hints, isNot(contains('bolivianos')));
+    expect(hints, isNot(contains('Proveedor')));
+    expect(hints, isNot(contains('Hermana')));
+
+    Future<void> native(Map<String, Object?> event) async {
+      await messenger.handlePlatformMessage(
+        events.name,
+        const StandardMethodCodec().encodeSuccessEnvelope({
+          'gen': start['gen'],
+          ...event,
+        }),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    await native({'type': 'stage', 'stage': 'listening'});
+    await native({'type': 'partial', 'text': 'apliqué diez litros'});
+    expect(area(tester), '');
+    await tapKey(tester, 'voz-terminar');
+    await native({
+      'type': 'turnText',
+      'outcome': 'ok',
+      'text':
+          'Apliqué 2 litros. De Glifosato en el chaco titular '
+          'en media hectárea.',
+    });
+    await native({'type': 'ended', 'reason': 'stoppedByUser'});
+    await settle(tester);
+    expect(area(tester), '0,5');
+    expect(picked(tester, 'Chaco'), 'Chaco titular');
+    await tapKey(tester, 'application-continue');
+    expect(find.text('2 L'), findsOneWidget);
+    expect(await count(tester, db, 'applications'), 0);
   });
 
   testWidgets('producto sin existencias: la línea se muestra pero la voz no '

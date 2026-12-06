@@ -25,7 +25,8 @@ import '../../widgets/agro_ui.dart';
 import '../catalogs/catalog_dialogs.dart';
 import '../../widgets/layout/common.dart';
 import '../../widgets/forms/mode_notice.dart';
-import '../../../voice/voice_providers.dart' show speechPortFactoryProvider;
+import '../../../voice/voice_providers.dart'
+    show speechPortFactoryProvider, wholeTurnPortFactoryProvider;
 import 'form/application_form_notifier.dart';
 import 'form/application_form_state.dart';
 import 'form/application_form_voice_adapter.dart';
@@ -87,7 +88,14 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen>
   void _openVoice() {
     _voice ??= VoiceFormDictation<VoiceApplicationDraft>(
       session: VoiceSessionController(
-        port: ref.read(speechPortFactoryProvider)(),
+        port: ref.read(
+          applicationVoiceWholeTurn
+              ? wholeTurnPortFactoryProvider
+              : speechPortFactoryProvider,
+        )(),
+        priorityHints: applicationVoiceWholeTurn
+            ? ApplicationFormVoiceAdapter.priorityHints
+            : null,
       ),
       target: _voiceTarget,
     )..addListener(_onVoice);
@@ -538,11 +546,16 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen>
         docked: true,
         listeningHint: 'Diga chaco, superficie, producto y cantidad',
         example: '«En el chaco Norte, tres hectáreas, dos litros de herbicida»',
-        engineHint:
-            'Hable por frases cortas y pulse «Terminar» al acabar. Lo dictado '
-            'aparece en los pasos 1 y 2.',
+        engineHint: applicationVoiceWholeTurn
+            ? 'Dicte la cantidad total de cada producto. Pulse «Terminar» '
+                  'para revisar los datos en los pasos 1 y 2.'
+            : 'Hable por frases cortas y pulse «Terminar» al acabar. Lo dictado '
+                  'aparece en los pasos 1 y 2.',
         onClose: _notifier.hideVoicePanel,
-        diagnostics: voiceDiagnosticsBuild && _voiceTarget.catalog != null
+        diagnostics:
+            !applicationVoiceWholeTurn &&
+                voiceDiagnosticsBuild &&
+                _voiceTarget.catalog != null
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

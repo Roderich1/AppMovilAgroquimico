@@ -16,6 +16,11 @@ import '../../../widgets/layout/common.dart';
 import 'application_form_notifier.dart';
 import 'application_form_state.dart';
 
+const applicationVoiceWholeTurn = bool.fromEnvironment(
+  'AGRO_APPLICATION_VOICE_WHOLE_TURN',
+  defaultValue: true,
+);
+
 /// «Completar por voz» en «Nueva aplicación» (F09, formulario único).
 class ApplicationFormVoiceAdapter
     implements VoiceFormTarget<VoiceApplicationDraft> {
@@ -40,6 +45,20 @@ class ApplicationFormVoiceAdapter
   onApplied;
   final Future<void> Function(int planId) onOpenPlan;
 
+  static const priorityHints = [
+    'chaco',
+    'hectárea',
+    'hectáreas',
+    'litros',
+    'mililitros',
+    'kilos',
+    'gramos',
+    'apliqué',
+    'en total',
+    'por hectárea',
+    'planificación',
+  ];
+
   VoiceCatalog? catalog;
   final List<String> _notices = [];
   int _seenDisagreements = 0;
@@ -47,7 +66,13 @@ class ApplicationFormVoiceAdapter
   Future<void> loadCatalog() async {
     final next = await loadVoiceCatalog();
     catalog = next;
-    readVoice()?.session.setVocabularyHints(voiceVocabularyHints(next));
+    readVoice()?.session.setVocabularyHints(
+      applicationVoiceWholeTurn
+          ? [
+              for (final entry in [...next.farms, ...next.products]) entry.name,
+            ]
+          : voiceVocabularyHints(next),
+    );
   }
 
   static Object? areaCanon(String text) {

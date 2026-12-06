@@ -10,7 +10,7 @@ import 'whole_turn_profile.dart';
 import 'speech_transcription_port.dart';
 import 'voice_engine_diagnostics.dart';
 
-/// Puerto experimental **«un solo transcriptor por turno»** (F09, 2026-11-09).
+/// Puerto local de transcripción del turno entero.
 ///
 /// Mismo motor nativo y mismos canales que [LocalSpeechTranscriptionAdapter],
 /// pero en modo `whole`: el micrófono graba todo el turno en memoria (tope
@@ -223,11 +223,15 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         // silencio. ~2,4 caracteres por token con nombres de productos
         // (medido en HOST, 2026-11-10): 400 caracteres ≈ 170 tokens.
         'hints': profile.catalogHints
-            ? wholeTurnCatalogHint(request.hints, generation)
-            : LocalSpeechTranscriptionAdapter.hintText(
+            ? wholeTurnCatalogHint(
                 request.hints,
-                maxChars: maxHintChars,
-              ),
+                generation,
+                priorityHints: request.priorityHints,
+              )
+            : LocalSpeechTranscriptionAdapter.hintText([
+                ...?request.priorityHints,
+                ...request.hints,
+              ], maxChars: maxHintChars),
         'beamSize': decoding.beamSize,
         ...profile.nativeSettings,
         if (voiceDiagnosticsBuild) 'wholeCollectResources': true,
