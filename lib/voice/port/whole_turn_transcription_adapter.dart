@@ -221,11 +221,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         // silencio. ~2,4 caracteres por token con nombres de productos
         // (medido en HOST, 2026-11-10): 400 caracteres ≈ 170 tokens.
         'hints': profile.catalogHints
-            ? wholeTurnCatalogHint(
-                request.hints,
-                generation,
-                maxChars: maxHintChars,
-              )
+            ? wholeTurnCatalogHint(request.hints, generation)
             : LocalSpeechTranscriptionAdapter.hintText(
                 request.hints,
                 maxChars: maxHintChars,
