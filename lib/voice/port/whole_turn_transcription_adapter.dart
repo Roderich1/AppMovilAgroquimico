@@ -73,6 +73,11 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   final Duration maxCapture;
   final Duration transcriptionTimeout;
 
+  static const _purchaseProfile = WholeTurnProfile(
+    threads: 8,
+    catalogHints: true,
+  );
+
   /// Caracteres máximos de la pista del turno entero.
   static const maxHintChars = 400;
 
@@ -204,7 +209,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         _fixedEvaluation ??
         (voiceDiagnosticsBuild
             ? VoiceExperiment.instance.wholeTurnProfile
-            : const WholeTurnProfile());
+            : _purchaseProfile);
     _receivingPreview = profile.previewMs > 0;
     try {
       final reply = await _method.invokeMethod<String>('start', {
@@ -216,7 +221,11 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         // silencio. ~2,4 caracteres por token con nombres de productos
         // (medido en HOST, 2026-11-10): 400 caracteres ≈ 170 tokens.
         'hints': profile.catalogHints
-            ? wholeTurnEvaluationHint(request.hints, generation)
+            ? wholeTurnCatalogHint(
+                request.hints,
+                generation,
+                maxChars: maxHintChars,
+              )
             : LocalSpeechTranscriptionAdapter.hintText(
                 request.hints,
                 maxChars: maxHintChars,
