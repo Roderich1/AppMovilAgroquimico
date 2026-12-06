@@ -19,7 +19,6 @@ import '../catalog/voice_catalog.dart';
 import '../core/draft_field.dart';
 import '../interpretation/phrases.dart';
 import '../interpretation/voice_intent.dart';
-import '../text/normalize.dart';
 import '../text/spanish_numbers.dart';
 import '../text/units.dart';
 import 'voice_application_draft.dart';
@@ -45,7 +44,7 @@ ApplicationInterpretation interpretApplication(
   VoiceApplicationDraft current,
   VoiceCatalog catalog,
 ) {
-  final words = tokenize(text);
+  final words = tokenizeWithHectareRates(text);
   final intent = classifyIntent(words);
   if (intent != VoiceIntent.application && intent != VoiceIntent.none) {
     return ApplicationInterpretation(
@@ -358,14 +357,17 @@ List<_HeardLine> _lines(List<String> words) {
     }
     final unit = unitWord(m.unitWord)!;
     // «dos litros por hectárea» es una dosis, no una cantidad aplicada.
-    if (m.end + 1 < words.length &&
-        words[m.end] == 'por' &&
-        hectareWords.contains(words[m.end + 1])) {
-      i = m.end + 2;
+    final rateEnd = hectareRateEnd(words, m.end);
+    if (rateEnd != null) {
+      i = rateEnd;
       continue;
     }
+    final afterPause = skipSpokenPause(words, m.end);
     var j = m.end;
-    if (j < words.length && (words[j] == 'de' || words[j] == 'del')) j++;
+    if (afterPause < words.length &&
+        (words[afterPause] == 'de' || words[afterPause] == 'del')) {
+      j = afterPause + 1;
+    }
     final product = <String>[];
     while (j < words.length &&
         !const {

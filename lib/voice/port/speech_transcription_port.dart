@@ -450,6 +450,7 @@ final class TranscriptionRequest {
     this.maxTurnDuration = const Duration(seconds: 60),
     this.route = TranscriptionEngineRoute.onDevice,
     this.hints = const [],
+    this.priorityHints,
     this.review = true,
   });
 
@@ -477,6 +478,11 @@ final class TranscriptionRequest {
   /// no restringe lo que se puede dictar ni convierte nada en esos nombres.
   final List<String> hints;
 
+  /// Términos fijos de quien solicita el dictado. Un motor de turno
+  /// entero los coloca antes de los nombres rotativos. Si falta la
+  /// lista, conserva sus términos de referencia.
+  final List<String>? priorityHints;
+
   /// Pide la segunda pasada local si el motor la tiene.
   final bool review;
 
@@ -487,6 +493,7 @@ final class TranscriptionRequest {
     maxTurnDuration: maxTurnDuration,
     route: route,
     hints: hints,
+    priorityHints: priorityHints,
     review: review,
   );
 }

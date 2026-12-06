@@ -17,7 +17,6 @@ import '../catalog/voice_catalog.dart';
 import '../core/draft_field.dart';
 import '../interpretation/phrases.dart';
 import '../interpretation/voice_intent.dart';
-import '../text/normalize.dart';
 import '../text/spanish_numbers.dart';
 import '../text/units.dart';
 import 'voice_plan_draft.dart';
@@ -61,7 +60,7 @@ PlanInterpretation interpretPlan(
   VoicePlanDraft current,
   VoiceCatalog catalog,
 ) {
-  final words = tokenize(text);
+  final words = tokenizeWithHectareRates(text);
   final intent = classifyIntent(words);
   if (intent != VoiceIntent.plan && intent != VoiceIntent.none) {
     return PlanInterpretation(
@@ -178,21 +177,19 @@ List<_HeardDose> _doses(List<String> words) {
   while (i < words.length) {
     // «dos litros», «litro y medio», «un kilo y medio» (POCO §2.1).
     final m = readMeasureAt(words, i);
-    final perHa =
-        m != null &&
-        m.end + 1 < words.length &&
-        const {'por', 'x', 'cada'}.contains(words[m.end]) &&
-        hectareWords.contains(words[m.end + 1]);
-    if (!perHa) {
+    final rateEnd = m == null ? null : hectareRateEnd(words, m.end);
+    if (m == null || rateEnd == null) {
       final n = readNumberAt(words, i);
       i = n != null && n.end > i ? n.end : i + 1;
       continue;
     }
     final unit = unitWord(m.unitWord)!;
-    var j = m.end + 2;
+    var j = rateEnd;
+    final afterPause = skipSpokenPause(words, j);
     String product;
-    if (j < words.length && (words[j] == 'de' || words[j] == 'del')) {
-      j++;
+    if (afterPause < words.length &&
+        (words[afterPause] == 'de' || words[afterPause] == 'del')) {
+      j = afterPause + 1;
       final after = <String>[];
       while (j < words.length &&
           !const {',', 'y', 'con', 'en', 'para'}.contains(words[j]) &&
@@ -224,7 +221,7 @@ List<_HeardDose> _doses(List<String> words) {
       m,
       (thousandths) => SpokenDose(thousandths, unit),
       zeroMessage: 'La dosis debe ser mayor a cero.',
-      heard: '${m.heard} por ${words[m.end + 1]}',
+      heard: '${m.heard} por ${words[rateEnd - 1]}',
     );
     // Sin producto y al final del tramo: puede llegar tras una pausa
     // (POCO §2.2).

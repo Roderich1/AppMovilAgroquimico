@@ -71,9 +71,10 @@ const _baselineHintTerms = {
 String wholeTurnCatalogHint(
   List<String> hints,
   int turn, {
+  List<String>? priorityHints,
   int maxChars = 400,
 }) {
-  const terms = [
+  const referenceTerms = [
     'bolivianos',
     'dólares',
     'litros',
@@ -90,11 +91,15 @@ String wholeTurnCatalogHint(
     'herbicida',
     'fertilizante',
   ];
+  final terms = priorityHints ?? referenceTerms;
+  final excluded = priorityHints == null
+      ? _baselineHintTerms
+      : {for (final term in priorityHints) term.trim().toLowerCase()};
   final names = <String, String>{};
   for (final raw in hints) {
     final name = raw.trim().replaceAll(RegExp(r'[\x00-\x1F]'), ' ');
     final normalized = name.toLowerCase();
-    if (name.isNotEmpty && !_baselineHintTerms.contains(normalized)) {
+    if (name.isNotEmpty && !excluded.contains(normalized)) {
       names.putIfAbsent(normalized, () => name);
     }
   }

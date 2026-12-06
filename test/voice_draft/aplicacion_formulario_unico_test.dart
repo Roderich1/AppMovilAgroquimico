@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/f04_mode_ui_harness.dart';
 import '../voice/support/fake_speech_transcription_port.dart';
+import '../voice/support/fake_whole_turn_channel.dart';
 
 typedef Row = Map<String, Object?>;
 
@@ -27,7 +28,7 @@ void main() {
   Future<AppDatabase> open(
     WidgetTester tester,
     String name,
-    List<FakeTurn> script, {
+    List<FakeTurn>? script, {
     bool stock = true,
     bool withPlan = false,
   }) async {
@@ -47,19 +48,23 @@ void main() {
         );
       }
     });
-    port = FakeSpeechTranscriptionPort(script: script, repeatLast: false);
+    if (script != null) {
+      port = FakeSpeechTranscriptionPort(script: script, repeatLast: false);
+    }
     final c = await pumpModeApp(
       tester,
       s.database,
       extraOverrides: [
-        speechPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
-        wholeTurnPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
+        if (script != null) ...[
+          speechPortFactoryProvider.overrideWith(
+            (ref) =>
+                () => port,
+          ),
+          wholeTurnPortFactoryProvider.overrideWith(
+            (ref) =>
+                () => port,
+          ),
+        ],
       ],
     );
     c.read(routerProvider).push('/aplicaciones/nueva');
@@ -143,6 +148,42 @@ void main() {
     await settle(tester);
     expect(await count(tester, db, 'applications'), 1);
     expect(await count(tester, db, 'inventory_movements'), movements + 1);
+  });
+
+  testWidgets('la ruta normal pide Small con el perfil completo y usa la '
+      'pista de aplicaciones en el canal nativo', (tester) async {
+    final channel = FakeWholeTurnChannel(tester);
+    final db = await open(tester, 'a-turno-nativo-simulado', null);
+    await openPanel(tester);
+    await tapKey(tester, 'voz-hablar');
+    channel.expectOperationalProfile();
+    final hints = channel.start['hints'] as String;
+    expect(hints, startsWith('chaco, hectárea, hectáreas'));
+    expect(hints, contains('por hectárea'));
+    expect(hints, contains('Glifosato'));
+    expect(hints, contains('Chaco titular'));
+    expect(hints, isNot(contains('bolivianos')));
+    expect(hints, isNot(contains('Proveedor')));
+    expect(hints, isNot(contains('Hermana')));
+
+    await channel.send({'type': 'stage', 'stage': 'listening'});
+    await channel.send({'type': 'partial', 'text': 'apliqué diez litros'});
+    expect(area(tester), '');
+    await tapKey(tester, 'voz-terminar');
+    await channel.send({
+      'type': 'turnText',
+      'outcome': 'ok',
+      'text':
+          'Apliqué 2 litros. De Glifosato en el chaco titular '
+          'en media hectárea.',
+    });
+    await channel.send({'type': 'ended', 'reason': 'stoppedByUser'});
+    await settle(tester);
+    expect(area(tester), '0,5');
+    expect(picked(tester, 'Chaco'), 'Chaco titular');
+    await tapKey(tester, 'application-continue');
+    expect(find.text('2 L'), findsOneWidget);
+    expect(await count(tester, db, 'applications'), 0);
   });
 
   testWidgets('producto sin existencias: la línea se muestra pero la voz no '

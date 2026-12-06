@@ -15,8 +15,7 @@ import '../../voice/voice_providers.dart';
 /// (Vosk + revisión).
 const purchaseVoiceWholeTurn = true;
 
-/// Puerto de «Compra por voz». Aplicación y planificación siguen con
-/// [speechPortFactoryProvider] (Vosk + revisión por frases), sin cambios.
+/// Puerto de «Compra por voz».
 final purchaseSpeechPortFactoryProvider = Provider<SpeechPortFactory>(
   (ref) => purchaseVoiceWholeTurn
       ? ref.watch(wholeTurnPortFactoryProvider)

@@ -52,10 +52,14 @@ import 'voice_session_state.dart';
 class VoiceSessionController extends ChangeNotifier {
   VoiceSessionController({
     required SpeechTranscriptionPort port,
+    List<String>? priorityHints,
     VoiceLocalePolicy localePolicy = const VoiceLocalePolicy(),
     VoiceContinuityPolicy continuity = const VoiceContinuityPolicy(),
   }) : _port = port,
        _locales = localePolicy,
+       _priorityHints = priorityHints == null
+           ? null
+           : List.unmodifiable(priorityHints),
        _continuity = continuity,
        _initialRoute = port.listensAcrossPauses
            ? TranscriptionEngineRoute.embedded
@@ -134,6 +138,7 @@ class VoiceSessionController extends ChangeNotifier {
   /// Pista de vocabulario para el motor que la admite. Sólo nombres: la sesión
   /// no sabe de qué son ni los interpreta.
   List<String> _hints = const [];
+  final List<String>? _priorityHints;
 
   /// Pista de vocabulario: nombres que pueden dictarse (catálogo, personas).
   ///
@@ -528,6 +533,7 @@ class VoiceSessionController extends ChangeNotifier {
             : _continuity.turnDuration,
         route: _snapshot.route,
         hints: _hints,
+        priorityHints: _priorityHints,
         review: _snapshot.reviewEnabled,
       ),
     );
