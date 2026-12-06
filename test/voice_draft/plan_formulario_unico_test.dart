@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/f04_mode_ui_harness.dart';
 import '../voice/support/fake_speech_transcription_port.dart';
+import '../voice/support/fake_whole_turn_channel.dart';
 
 typedef Row = Map<String, Object?>;
 
@@ -24,24 +25,28 @@ void main() {
   Future<AppDatabase> open(
     WidgetTester tester,
     String name,
-    List<FakeTurn> script,
+    List<FakeTurn>? script,
   ) async {
     await tester.binding.setSurfaceSize(const Size(800, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final s = await activatedHousehold(tester, name);
-    port = FakeSpeechTranscriptionPort(script: script, repeatLast: false);
+    if (script != null) {
+      port = FakeSpeechTranscriptionPort(script: script, repeatLast: false);
+    }
     final c = await pumpModeApp(
       tester,
       s.database,
       extraOverrides: [
-        speechPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
-        wholeTurnPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
+        if (script != null) ...[
+          speechPortFactoryProvider.overrideWith(
+            (ref) =>
+                () => port,
+          ),
+          wholeTurnPortFactoryProvider.overrideWith(
+            (ref) =>
+                () => port,
+          ),
+        ],
       ],
     );
     c.read(routerProvider).push('/planificacion/nueva');
@@ -119,6 +124,41 @@ void main() {
     expect(await count(tester, db, 'application_plan_items'), 1);
     expect(await count(tester, db, 'inventory_movements'), movements);
     expect(await count(tester, db, 'account_transactions'), accounts);
+  });
+
+  testWidgets('el turno de Small con pista de plan calcula 4 L previstos '
+      'a partir de 2 L/ha sobre 2 ha', (tester) async {
+    final channel = FakeWholeTurnChannel(tester);
+    final db = await open(tester, 'p-turno-nativo-simulado', null);
+    await tapKey(tester, 'plan-completar-voz');
+    await tapKey(tester, 'voz-hablar');
+    channel.expectOperationalProfile();
+    final hints = channel.start['hints'] as String;
+    expect(hints, startsWith('chaco, hectárea, hectáreas'));
+    expect(hints, contains('dosis, por hectárea'));
+    expect(hints, contains('Glifosato'));
+    expect(hints, contains('Chaco titular'));
+    expect(hints, isNot(contains('bolivianos')));
+
+    await channel.send({'type': 'stage', 'stage': 'listening'});
+    await channel.send({'type': 'partial', 'text': 'diez litros por hectárea'});
+    expect(text(tester, 'Área planificada'), '');
+    await tapKey(tester, 'voz-terminar');
+    await channel.send({
+      'type': 'turnText',
+      'outcome': 'ok',
+      'text':
+          'Planificar el chaco titular en dos hectáreas con '
+          '2 L/ha. De Glifosato.',
+    });
+    await channel.send({'type': 'ended', 'reason': 'stoppedByUser'});
+    await settle(tester);
+    expect(picked(tester, 'Chaco'), 'Chaco titular');
+    expect(text(tester, 'Área planificada'), '2');
+    expect(text(tester, 'Dosis (L/ha)'), '2');
+    expect(find.text('4 L'), findsOneWidget);
+    expect(saveEnabled(tester), isTrue);
+    expect(await count(tester, db, 'application_plans'), 0);
   });
 
   testWidgets('mixto: chaco elegido a mano y la dosis dictada; el chaco y el '

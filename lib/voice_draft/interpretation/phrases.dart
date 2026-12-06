@@ -11,6 +11,39 @@ import '../text/units.dart';
 const hectareWords = {'hectarea', 'hectareas', 'ha'};
 const farmKeywords = {'chaco', 'parcela'};
 
+/// Conserva la relación de una unidad de producto con la hectárea al
+/// tokenizar «L/ha» o «kg/ha». Los nombres del catálogo conservan su lectura.
+List<String> tokenizeWithHectareRates(String text) => tokenize(
+  text.replaceAllMapped(
+    _hectareRateNotation,
+    (match) => unitWord(match[1]!.toLowerCase()) == null
+        ? match[0]!
+        : ' ${match[1]} por ${match[2]}',
+  ),
+);
+
+final _hectareRateNotation = RegExp(
+  r'(\p{L}+)\s*/\s*(ha|hect[aá]reas?)\b',
+  caseSensitive: false,
+  unicode: true,
+);
+
+int skipSpokenPause(List<String> words, int index) =>
+    index < words.length && words[index] == ',' ? index + 1 : index;
+
+/// Fin de «por hectárea» tras la medida, con la puntuación que añade el motor.
+int? hectareRateEnd(List<String> words, int afterMeasure) {
+  final connector = skipSpokenPause(words, afterMeasure);
+  if (connector >= words.length ||
+      !const {'por', 'x', 'cada'}.contains(words[connector])) {
+    return null;
+  }
+  final hectare = skipSpokenPause(words, connector + 1);
+  return hectare < words.length && hectareWords.contains(words[hectare])
+      ? hectare + 1
+      : null;
+}
+
 /// Convierte una resolución de catálogo en un campo del borrador.
 DraftField<CatalogEntry> entryField(Resolution r, String what) =>
     switch (r.state) {

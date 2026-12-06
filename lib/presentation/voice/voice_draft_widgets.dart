@@ -31,6 +31,12 @@ List<String> voiceVocabularyHints(VoiceCatalog catalog) {
   ];
 }
 
+/// Nombres pertinentes al dictado de superficie, producto y dosis.
+List<String> voiceProductAndFarmHints(VoiceCatalog catalog) => [
+  for (final farm in catalog.farms) farm.name,
+  for (final product in catalog.products) product.name,
+];
+
 /// Términos del dominio para el experimento de contexto de Whisper (F09,
 /// 2026-11-09): monedas, unidades y vocabulario agrícola. Son los mismos para
 /// todos, no llevan cantidades, precios ni frases, y no son instrucciones.

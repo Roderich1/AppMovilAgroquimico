@@ -2,17 +2,16 @@ import 'package:agroquimicos/app/app.dart';
 import 'package:agroquimicos/data/database/app_database.dart';
 import 'package:agroquimicos/domain/models.dart';
 import 'package:agroquimicos/presentation/widgets/forms/adaptive_entity_picker.dart';
-import 'package:agroquimicos/voice/port/local_speech_transcription_adapter.dart';
 import 'package:agroquimicos/voice/voice_providers.dart';
 import 'package:agroquimicos/presentation/screens/applications/application_form_screen.dart'
     show applicationPersonLabel;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/f04_mode_ui_harness.dart';
 import '../voice/support/fake_speech_transcription_port.dart';
+import '../voice/support/fake_whole_turn_channel.dart';
 
 typedef Row = Map<String, Object?>;
 
@@ -153,47 +152,12 @@ void main() {
 
   testWidgets('la ruta normal pide Small con el perfil completo y usa la '
       'pista de aplicaciones en el canal nativo', (tester) async {
-    const commands = MethodChannel(
-      LocalSpeechTranscriptionAdapter.methodChannelName,
-    );
-    const events = MethodChannel(
-      LocalSpeechTranscriptionAdapter.eventChannelName,
-    );
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final starts = <Map<Object?, Object?>>[];
-    messenger.setMockMethodCallHandler(events, (_) async => null);
-    messenger.setMockMethodCallHandler(commands, (call) async {
-      switch (call.method) {
-        case 'describe':
-          return {
-            'reviewAvailable': true,
-            'reviewVariants': ['small'],
-            'reviewModels': {'small': 'whisper-small-q5_1'},
-          };
-        case 'start':
-          starts.add((call.arguments as Map).cast<Object?, Object?>());
-      }
-      return null;
-    });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(commands, null);
-      messenger.setMockMethodCallHandler(events, null);
-    });
-
+    final channel = FakeWholeTurnChannel(tester);
     final db = await open(tester, 'a-turno-nativo-simulado', null);
     await openPanel(tester);
     await tapKey(tester, 'voz-hablar');
-    final start = starts.single;
-    expect(start['mode'], 'whole');
-    expect(start['variant'], 'small');
-    expect(start['beamSize'], 5);
-    expect(start['wholeThreads'], 8);
-    expect(start['previewIntervalMs'], 0);
-    expect(start['wholeVad'], isTrue);
-    expect(start['wholeCompactPauses'], isTrue);
-    expect(start['wholeVulkan'], isFalse);
-    expect(start['wholeCatalogHints'], isTrue);
-    final hints = start['hints'] as String;
+    channel.expectOperationalProfile();
+    final hints = channel.start['hints'] as String;
     expect(hints, startsWith('chaco, hectárea, hectáreas'));
     expect(hints, contains('por hectárea'));
     expect(hints, contains('Glifosato'));
@@ -202,30 +166,18 @@ void main() {
     expect(hints, isNot(contains('Proveedor')));
     expect(hints, isNot(contains('Hermana')));
 
-    Future<void> native(Map<String, Object?> event) async {
-      await messenger.handlePlatformMessage(
-        events.name,
-        const StandardMethodCodec().encodeSuccessEnvelope({
-          'gen': start['gen'],
-          ...event,
-        }),
-        (_) {},
-      );
-      await tester.pump();
-    }
-
-    await native({'type': 'stage', 'stage': 'listening'});
-    await native({'type': 'partial', 'text': 'apliqué diez litros'});
+    await channel.send({'type': 'stage', 'stage': 'listening'});
+    await channel.send({'type': 'partial', 'text': 'apliqué diez litros'});
     expect(area(tester), '');
     await tapKey(tester, 'voz-terminar');
-    await native({
+    await channel.send({
       'type': 'turnText',
       'outcome': 'ok',
       'text':
           'Apliqué 2 litros. De Glifosato en el chaco titular '
           'en media hectárea.',
     });
-    await native({'type': 'ended', 'reason': 'stoppedByUser'});
+    await channel.send({'type': 'ended', 'reason': 'stoppedByUser'});
     await settle(tester);
     expect(area(tester), '0,5');
     expect(picked(tester, 'Chaco'), 'Chaco titular');

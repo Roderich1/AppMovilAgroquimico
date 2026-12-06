@@ -10,7 +10,8 @@ import '../../../../voice_draft/interpretation/voice_intent.dart';
 import '../../../../voice_draft/text/units.dart';
 import '../../../../voice_evidence/draft_snapshot.dart'
     show formCatalogEntry, formDraftField;
-import '../../../voice/voice_draft_widgets.dart' show voiceVocabularyHints;
+import '../../../voice/voice_draft_widgets.dart'
+    show voiceProductAndFarmHints, voiceVocabularyHints;
 import '../../../voice/voice_form_dictation.dart';
 import '../../../widgets/layout/common.dart';
 import 'application_form_notifier.dart';
@@ -68,9 +69,7 @@ class ApplicationFormVoiceAdapter
     catalog = next;
     readVoice()?.session.setVocabularyHints(
       applicationVoiceWholeTurn
-          ? [
-              for (final entry in [...next.farms, ...next.products]) entry.name,
-            ]
+          ? voiceProductAndFarmHints(next)
           : voiceVocabularyHints(next),
     );
   }

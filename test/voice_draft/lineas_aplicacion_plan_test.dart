@@ -107,6 +107,30 @@ void main() {
   });
 
   group('planificación', () {
+    test('una dosis abreviada o puntuada conserva producto y unidad', () {
+      for (final text in [
+        'Planificar 2 L/ha. De Insecticida DEMO.',
+        'Planificar 2L/ha de Insecticida DEMO.',
+        'Planificar 2 litros, por hectárea. De Insecticida DEMO.',
+        'Insecticida DEMO, 2 litros por, hectárea.',
+      ]) {
+        final d = plan([text]);
+        expect(d.lines, hasLength(1), reason: text);
+        expect(d.lines.single.product.value, insecticida, reason: text);
+        expect(
+          d.lines.single.dose.value,
+          const SpokenDose(2000, SpokenUnit.liter),
+          reason: text,
+        );
+      }
+    });
+
+    test('una cantidad total no se interpreta como dosis', () {
+      final d = plan(['En dos hectáreas, cuatro litros de Insecticida DEMO.']);
+      expect(d.area.value, 20000);
+      expect(d.lines, isEmpty);
+    });
+
     test('repetir una dosis sin producto no añade líneas', () {
       final d = plan([
         'medio kilo por hectárea de',

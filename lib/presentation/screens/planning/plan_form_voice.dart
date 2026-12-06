@@ -1,18 +1,35 @@
 part of 'plan_form_screen.dart';
 
+const _planVoiceWholeTurn = bool.fromEnvironment(
+  'AGRO_PLAN_VOICE_WHOLE_TURN',
+  defaultValue: true,
+);
+
 /// «Completar por voz» en «Nueva planificación» (F09, formulario único).
 ///
-/// Motor de siempre para la planificación: Vosk por frases con revisión de
-/// Whisper base (`speechPortFactoryProvider`) y la pista del catálogo. El
-/// intérprete es `interpretPlan` sobre un borrador de voz propio de cada
-/// dictado (acumula las frases: «dos litros por hectárea» [pausa] «de
-/// Bellator» sigue funcionando).
+/// El turno completo de Whisper Small se interpreta con `interpretPlan`
+/// sobre un borrador de voz de la planificación. La pista contiene los
+/// productos y chacos disponibles en el formulario.
 ///
 /// Ranuras: cabecera `farm` (id) y `area` (m²); por línea `product` (id) y
 /// `dose` (unidad base por hectárea). Un plan nunca toca inventario ni
 /// cuentas: se guarda sólo con «Guardar planificación».
 class _PlanVoice implements VoiceFormTarget<VoicePlanDraft> {
   _PlanVoice(this.s);
+
+  static const priorityHints = [
+    'chaco',
+    'hectárea',
+    'hectáreas',
+    'litros',
+    'mililitros',
+    'kilos',
+    'gramos',
+    'planificar',
+    'dosis',
+    'por hectárea',
+    'planificación',
+  ];
 
   final _PlanFormScreenState s;
   VoiceCatalog? catalog;
@@ -44,7 +61,17 @@ class _PlanVoice implements VoiceFormTarget<VoicePlanDraft> {
       ),
       loadedMode: s.loadedMode,
     );
-    s.voice?.session.setVocabularyHints(voiceVocabularyHints(catalog!));
+    updateVocabularyHints();
+  }
+
+  void updateVocabularyHints() {
+    final current = catalog;
+    if (current == null) return;
+    s.voice?.session.setVocabularyHints(
+      _planVoiceWholeTurn
+          ? voiceProductAndFarmHints(current)
+          : voiceVocabularyHints(current),
+    );
   }
 
   @override
