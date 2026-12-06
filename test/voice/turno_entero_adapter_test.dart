@@ -174,9 +174,9 @@ void main() {
       final names = [
         for (var i = 0; i < 70; i++) 'Producto agrícola especial $i',
       ];
-      final first = wholeTurnEvaluationHint(names, 0);
+      final first = wholeTurnCatalogHint(names, 0);
       final sorted = [...names]..sort();
-      final last = wholeTurnEvaluationHint(names, sorted.indexOf(names[62]));
+      final last = wholeTurnCatalogHint(names, sorted.indexOf(names[62]));
       expect(first, startsWith('bolivianos, dólares'));
       expect(last, contains('precio unitario'));
       expect(last, contains('Producto agrícola especial 62'));
@@ -222,7 +222,7 @@ void main() {
   test('abre el turno en modo entero con la variante del experimento, la '
       'pista del catálogo y los topes explícitos', () async {
     VoiceExperiment.instance.turnVariant = 'small';
-    final adapter = build();
+    final adapter = build(evaluation: const WholeTurnProfile());
     await adapter.start(request);
     final args = startArgs();
     expect(args['mode'], 'whole');
@@ -643,7 +643,7 @@ void main() {
     test('la pista del turno entero tiene tope de 400 caracteres (menos de '
         '223 tokens) y no arrastra nada del turno anterior', () async {
       final many = [for (var i = 0; i < 80; i++) 'Producto sintético $i'];
-      final adapter = build();
+      final adapter = build(evaluation: const WholeTurnProfile());
       await adapter.start(
         TranscriptionRequest(
           locale: 'es-US',

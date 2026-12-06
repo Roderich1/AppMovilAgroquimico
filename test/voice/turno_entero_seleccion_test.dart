@@ -92,11 +92,23 @@ void main() {
     expect(starts[0]['variant'], 'small');
     expect(starts[0]['beamSize'], 5);
     expect(starts[0]['review'], isFalse);
+    expect(starts[0]['wholeThreads'], 8);
+    expect(starts[0]['previewIntervalMs'], 0);
+    expect(starts[0]['wholeVad'], isTrue);
+    expect(starts[0]['wholeVulkan'], isFalse);
+    expect(starts[0]['wholeCatalogHints'], isTrue);
+    expect(starts[0]['hints'], startsWith('bolivianos, dólares'));
+    expect(starts[0]['hints'], contains('Herbicida DEMO'));
+    expect(starts[0]['wholeCompactPauses'], isTrue);
+    expect(starts[0].containsKey('wholeBriefContext'), isFalse);
+    expect(starts[0].containsKey('wholeCollectResources'), isFalse);
     // Ruta por frases: sin modo entero, sin variante ni haz (la revisión con
     // base depende de la capacidad del teléfono, probada aparte).
     expect(starts[1]['mode'], isNot('whole'));
     expect(starts[1]['variant'], isNull);
     expect(starts[1].containsKey('beamSize'), isFalse);
+    expect(starts[1].containsKey('wholeVad'), isFalse);
+    expect(starts[1].containsKey('wholeCompactPauses'), isFalse);
   });
 
   test('reset() de los controles de diagnóstico no cambia la configuración '

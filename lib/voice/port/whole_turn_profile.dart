@@ -1,4 +1,4 @@
-/// Whole-turn evaluation settings snapshotted at the start of each dictation.
+/// Whole-turn settings snapshotted at the start of each dictation.
 final class WholeTurnProfile {
   const WholeTurnProfile({
     this.threads = 4,
@@ -68,7 +68,7 @@ const _baselineHintTerms = {
 
 /// Prices and amounts from the utterance never enter this list. Rotate the
 /// sorted unique names and keep complete entries within the character budget.
-String wholeTurnEvaluationHint(
+String wholeTurnCatalogHint(
   List<String> hints,
   int turn, {
   int maxChars = 400,
