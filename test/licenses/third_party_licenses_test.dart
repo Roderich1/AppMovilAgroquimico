@@ -11,17 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _components = [
-  'Vosk (vosk-android 0.3.75)',
-  'Kaldi (incluido en Vosk)',
-  'OpenFST (incluido en Vosk)',
-  'OpenBLAS 0.3.20 (incluido en Vosk)',
-  'CLAPACK 3.2.1 y libf2c (incluidos en Vosk)',
-  'JNA (Java Native Access 5.18.1)',
   'whisper.cpp',
   'ggml',
-  'Modelo de voz Vosk vosk-model-small-es-0.42',
   'Modelo de voz Whisper (OpenAI), formato ggml',
-  'Silero VAD (detección de voz experimental)',
+  'Silero VAD (detección de voz)',
   'Khronos Vulkan-Headers y SPIRV-Headers',
   'DM Sans (tipografía)',
   'Bricolage Grotesque (tipografía)',
@@ -122,19 +115,6 @@ void main() {
     expect(onDisk, assets.toSet());
   });
 
-  test(
-    'JNA: se indica la licencia elegida (Apache 2.0) y se incluye libffi',
-    () {
-      final jna = thirdPartyNotices.firstWhere(
-        (n) => n.package.startsWith('JNA'),
-      );
-      expect(jna.note, contains('Agrocuentas la usa bajo Apache 2.0'));
-      expect(jna.assets, contains('assets/licenses/jna/AL2.0'));
-      expect(jna.assets, contains('assets/licenses/jna/libffi/LICENSE'));
-      expect(jna.assets.any((a) => a.contains('LGPL')), isFalse);
-    },
-  );
-
   group('página de licencias', () {
     setUp(() {
       LicenseRegistry.reset();
@@ -174,45 +154,21 @@ void main() {
         expect(find.text(name), findsOneWidget, reason: name);
       }
 
-      // El texto de JNA: la nota, la licencia doble, Apache 2.0 y libffi.
+      const model = 'Modelo de voz Whisper (OpenAI), formato ggml';
       tester
           .state<ScrollableState>(find.byType(Scrollable).first)
           .position
           .jumpTo(0);
       await tester.pump();
       await tester.scrollUntilVisible(
-        find.text(_components[5]),
+        find.text(model),
         100,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text(_components[5]));
-      await _pumpLicenses(
-        tester,
-        find.textContaining('Agrocuentas la usa bajo Apache 2.0'),
-      );
-      expect(
-        find.textContaining('Agrocuentas la usa bajo Apache 2.0'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Apache-2.0 OR LGPL-2.1-or-later'),
-        findsOneWidget,
-      );
-      await tester.scrollUntilVisible(
-        find.textContaining('Version 2.0, January 2004'),
-        400,
-        scrollable: find.byType(Scrollable).last,
-        maxScrolls: 200,
-      );
-      expect(find.textContaining('Version 2.0, January 2004'), findsWidgets);
-      // El aviso de libffi va al final: se desplaza el detalle hasta él.
-      await tester.scrollUntilVisible(
-        find.textContaining('libffi - Copyright'),
-        400,
-        scrollable: find.byType(Scrollable).last,
-        maxScrolls: 200,
-      );
-      expect(find.textContaining('libffi - Copyright'), findsOneWidget);
+      await tester.tap(find.text(model));
+      final mit = find.textContaining('Copyright (c) 2022 OpenAI');
+      await _pumpLicenses(tester, mit);
+      expect(mit, findsOneWidget);
     });
   });
 }

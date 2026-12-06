@@ -5,7 +5,6 @@
 // `15.000` sobre un campo que la propia app rotula "15.000 KG disponibles" se
 // registraban 15 KG, y `1.500` en el diálogo de pago guardó 1,50 Bs.
 //
-// Estos tests fallan ANTES del fix. Ver artifacts/ui-audit/fixed/UIBUG-003/.
 
 import 'package:agroquimicos/domain/money.dart';
 // `common.dart` reexporta la API de `domain/numeric_input.dart`.

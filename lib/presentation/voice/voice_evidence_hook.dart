@@ -20,7 +20,6 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../voice/session/voice_session_state.dart';
 import '../../voice/port/voice_engine_diagnostics.dart';
-import '../../voice/voice_providers.dart';
 import '../../voice_draft/core/voice_draft_controller.dart';
 import '../../voice_evidence/draft_snapshot.dart';
 import '../../voice_evidence/voice_evidence.dart';
@@ -73,10 +72,7 @@ mixin VoiceEvidenceRecording<W extends ConsumerStatefulWidget>
     if (s.status == VoiceSessionStatus.stopping) _stoppingAt ??= now;
     final a = s.availability;
     if (a != null && a.engineName.isNotEmpty) {
-      _model = [
-        '${a.engineName} ${a.engineVersion}'.trim(),
-        if (a.reviewModel != null) a.reviewModel!,
-      ].join(' + ');
+      _model = '${a.engineName} ${a.engineVersion}'.trim();
     }
   }
 
@@ -134,7 +130,7 @@ mixin VoiceEvidenceRecording<W extends ConsumerStatefulWidget>
       finalDraft: finalDraft(),
       outcome: outcome,
       fromForm: fromForm,
-      engine: voiceEngine,
+      engine: 'local',
       model: _model,
       appCommit: voiceAppCommit.isEmpty ? null : voiceAppCommit,
       firstPartialMs: _firstPartialMs,

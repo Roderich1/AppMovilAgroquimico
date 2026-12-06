@@ -14,15 +14,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- * Une `LocalSpeechTranscriptionAdapter` (Dart) con [LocalVoiceEngine].
- *
- * Sólo transporta **texto, estados y códigos**. El audio no cruza el puente,
- * no se guarda y no aparece en el log. El permiso se pide **al tocar**, como en
- * el puente del reconocedor del sistema (`VoiceSpeechBridge`), con las mismas
- * correcciones de `DEFECTO-005`: un solo diálogo a la vez y la petición
- * pendiente sobrevive a la pausa que provoca el propio diálogo.
- */
+/** Puente de texto, estados y permisos para [LocalVoiceEngine]. */
 class LocalVoiceBridge(
     private val activity: Activity,
     messenger: BinaryMessenger,
@@ -42,18 +34,13 @@ class LocalVoiceBridge(
     private data class PendingStart(
         val gen: Int,
         val hints: String?,
-        val review: Boolean,
-        val reviewTimeoutMs: Long,
-        val compare: List<Pair<String, String>>,
-        val mode: String,
-        val variant: String?,
         val turnMaxMs: Long,
         val turnTimeoutMs: Long,
         val beamSize: Int,
         val wholeProfile: WholeTurnProfile,
     ) {
         fun startOn(engine: LocalVoiceEngine) = engine.start(
-            gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
+            gen, hints, turnMaxMs, turnTimeoutMs,
             beamSize, wholeProfile = wholeProfile,
         )
     }
@@ -78,27 +65,16 @@ class LocalVoiceBridge(
                 engine.describe() + mapOf("airplaneMode" to airplaneMode()),
             )
 
-            "prepare" -> engine.prepare { code -> main.post { result.success(code) } }
-
             "start" -> {
                 val gen = call.argument<Int>("gen") ?: 0
                 val hints = call.argument<String>("hints")
-                val review = call.argument<Boolean>("review") ?: true
-                // Tope de la revisión por frase; sin él (Dart anterior), el
-                // valor por defecto del motor.
-                val reviewTimeoutMs = call.argument<Number>("reviewTimeoutMs")?.toLong()
-                    ?: LocalVoiceEngine.DEFAULT_REVIEW_TIMEOUT_MS
-                // Sólo diagnóstico: pistas alternativas [etiqueta, pista] para
-                // comparar sobre el mismo audio. Sin ellas, lista vacía.
-                val compare = (call.argument<List<Any?>>("compare") ?: emptyList()).mapNotNull { item ->
-                    val pair = item as? List<*> ?: return@mapNotNull null
-                    val label = pair.getOrNull(0) as? String ?: return@mapNotNull null
-                    label to (pair.getOrNull(1) as? String ?: "")
+                val unavailable = engine.unavailableReason()
+                if (unavailable != null) {
+                    onError(gen, "recognizerUnavailable", unavailable)
+                    onEnded(gen, "error")
+                    result.success(null)
+                    return
                 }
-                // Experimento F09: `whole` transcribe todo el turno de una vez
-                // con la variante pedida de Whisper; sin él, el modo por frases.
-                val mode = call.argument<String>("mode") ?: LocalVoiceEngine.MODE_PHRASES
-                val variant = call.argument<String>("variant")
                 val turnMaxMs = call.argument<Number>("turnMaxMs")?.toLong()
                     ?: LocalVoiceEngine.DEFAULT_TURN_MAX_MS
                 val turnTimeoutMs = call.argument<Number>("turnTimeoutMs")?.toLong()
@@ -116,7 +92,7 @@ class LocalVoiceBridge(
                     briefContext = call.argument<Boolean>("wholeBriefContext") == true,
                 )
                 val pending = PendingStart(
-                    gen, hints, review, reviewTimeoutMs, compare, mode, variant, turnMaxMs, turnTimeoutMs,
+                    gen, hints, turnMaxMs, turnTimeoutMs,
                     beamSize, wholeProfile,
                 )
                 if (hasMicPermission()) {
@@ -233,32 +209,8 @@ class LocalVoiceBridge(
     override fun onStage(gen: Int, stage: String) =
         send(mapOf("type" to "stage", "gen" to gen, "stage" to stage))
 
-    override fun onPartial(gen: Int, text: String, reviewing: Int) =
-        send(mapOf("type" to "partial", "gen" to gen, "text" to text, "reviewing" to reviewing))
-
-    override fun onPhrase(gen: Int, seq: Int, vosk: String, review: Boolean) =
-        send(mapOf("type" to "phrase", "gen" to gen, "seq" to seq, "vosk" to vosk, "review" to review))
-
-    // Sólo números y códigos de la frase; nunca audio ni texto.
-    override fun onPhraseInfo(gen: Int, seq: Int, info: Map<String, Any?>) =
-        send(mapOf("type" to "phraseInfo", "gen" to gen, "seq" to seq, "info" to info))
-
-    // Sólo diagnóstico: otra transcripción del mismo audio, para la vista.
-    override fun onComparison(gen: Int, seq: Int, label: String, text: String?, ms: Long, outcome: String) =
-        send(
-            mapOf(
-                "type" to "comparison", "gen" to gen, "seq" to seq, "label" to label,
-                "text" to text, "ms" to ms, "outcome" to outcome,
-            ),
-        )
-
-    override fun onSegment(gen: Int, seq: Int, vosk: String, review: String?, reviewMs: Long) =
-        send(
-            mapOf(
-                "type" to "segment", "gen" to gen, "seq" to seq, "vosk" to vosk,
-                "review" to review, "reviewMs" to reviewMs,
-            ),
-        )
+    override fun onPartial(gen: Int, text: String) =
+        send(mapOf("type" to "partial", "gen" to gen, "text" to text))
 
     override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) {
         if (!info.containsKey("nativeCloseToDeliverUs")) {

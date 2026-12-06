@@ -3,8 +3,8 @@
 # Derivado del CMakeLists del banco híbrido y del ejemplo Android de whisper.cpp
 # (MIT). No lo invoca Gradle: lo invoca `tool/voice_local/build_whisper_libs.sh`,
 # que obtiene whisper.cpp en el commit fijado y pasa su ruta en `WHISPER_SRC`.
-# Sin esas librerías la app compila igual y la segunda pasada queda
-# «no disponible»; Vosk sigue funcionando.
+# Sin esas librerías la app compila igual y el reconocimiento de voz queda
+# «no disponible»; el formulario admite entrada manual.
 
 cmake_minimum_required(VERSION 3.10)
 project(agro_whisper C CXX)

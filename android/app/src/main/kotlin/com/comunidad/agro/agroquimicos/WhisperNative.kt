@@ -1,11 +1,11 @@
 package com.comunidad.agro.agroquimicos
 
 /**
- * Funciones nativas de `libagro_whisper.so` (whisper.cpp, segunda pasada).
+ * Funciones nativas de `libagro_whisper.so` (whisper.cpp).
  *
  * La librería no viaja en el repositorio: la produce
  * `tool/voice_local/build_whisper_libs.sh`. Si no está en el APK, [available]
- * es `false` y la voz sigue sólo con Vosk, sin error para el usuario.
+ * es `false` y sigue disponible la entrada manual.
  */
 object WhisperNative {
 
@@ -45,27 +45,5 @@ object WhisperNative {
         context: Long, audio: FloatArray, prompt: String?, threads: Int,
         noSpeech: FloatArray, beam: Int, job: Long, boundPrompt: Boolean,
         timings: LongArray?,
-    ): String?
-    external fun abort()
-    external fun transcribe(
-        context: Long,
-        audio: FloatArray,
-        prompt: String?,
-        threads: Int,
-        outNoSpeech: FloatArray,
-    ): String?
-
-    /**
-     * Como [transcribe], con el ancho del haz: 1 = voraz (igual que
-     * [transcribe]); > 1 = búsqueda en haz a temperatura 0, sin reintentos.
-     * Sólo la usa el turno entero (F09, 2026-11-10).
-     */
-    external fun transcribeWith(
-        context: Long,
-        audio: FloatArray,
-        prompt: String?,
-        threads: Int,
-        outNoSpeech: FloatArray,
-        beamSize: Int,
     ): String?
 }

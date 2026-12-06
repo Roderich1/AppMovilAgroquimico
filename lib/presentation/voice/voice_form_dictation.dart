@@ -326,11 +326,7 @@ class VoiceFormDictation<S> extends ChangeNotifier {
         _drop(message: _errorMessage(s.status), error: true);
       case VoiceSessionStatus.preview || VoiceSessionStatus.idle:
         if (!_opened) return;
-        if (s.reviewing > 0) {
-          _setPhase(VoiceFormPhase.processing);
-        } else {
-          _complete();
-        }
+        _complete();
     }
   }
 

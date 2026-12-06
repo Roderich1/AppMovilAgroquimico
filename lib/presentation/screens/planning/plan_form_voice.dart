@@ -1,10 +1,5 @@
 part of 'plan_form_screen.dart';
 
-const _planVoiceWholeTurn = bool.fromEnvironment(
-  'AGRO_PLAN_VOICE_WHOLE_TURN',
-  defaultValue: true,
-);
-
 /// «Completar por voz» en «Nueva planificación» (F09, formulario único).
 ///
 /// El turno completo de Whisper Small se interpreta con `interpretPlan`
@@ -34,7 +29,6 @@ class _PlanVoice implements VoiceFormTarget<VoicePlanDraft> {
   final _PlanFormScreenState s;
   VoiceCatalog? catalog;
   final List<String> _notices = [];
-  int _seenDisagreements = 0;
   int? _contextKey;
 
   void updateCatalog(_PlanCatalogs data) {
@@ -67,11 +61,7 @@ class _PlanVoice implements VoiceFormTarget<VoicePlanDraft> {
   void updateVocabularyHints() {
     final current = catalog;
     if (current == null) return;
-    s.voice?.session.setVocabularyHints(
-      _planVoiceWholeTurn
-          ? voiceProductAndFarmHints(current)
-          : voiceVocabularyHints(current),
-    );
+    s.voice?.session.setVocabularyHints(voiceProductAndFarmHints(current));
   }
 
   @override
@@ -129,7 +119,6 @@ class _PlanVoice implements VoiceFormTarget<VoicePlanDraft> {
   @override
   VoicePlanDraft startShadow() {
     _notices.clear();
-    _seenDisagreements = s.voice?.session.snapshot.numericDisagreements ?? 0;
     _contextKey = null;
     var shadow = VoicePlanDraft.start(catalog!);
     // Contexto: la última línea con producto y sin dosis (para que «dos
@@ -160,12 +149,7 @@ class _PlanVoice implements VoiceFormTarget<VoicePlanDraft> {
   ) {
     final r = interpretPlan(text, shadow, catalog!);
     if (r.otherIntent != null) _notices.add(_otherIntent(r.otherIntent!));
-    var next = r.draft;
-    if (session.numericDisagreements > _seenDisagreements) {
-      _seenDisagreements = session.numericDisagreements;
-      next = reviewPlanNumbers(shadow, next, numericDisagreementMessage);
-    }
-    return next;
+    return r.draft;
   }
 
   static String _otherIntent(VoiceIntent intent) => switch (intent) {

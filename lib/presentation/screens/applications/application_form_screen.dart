@@ -9,24 +9,18 @@ import '../../../domain/campaigns/campaign_calendar.dart';
 import '../../../domain/access/operation_mode.dart';
 import '../../../domain/access/person_roles.dart';
 import '../../../app/operation_mode_controller.dart';
-import '../../../voice/port/voice_engine_diagnostics.dart'
-    show voiceDiagnosticsBuild;
 import '../../../voice/session/voice_session_controller.dart';
 import '../../../voice_draft/application/voice_application_draft.dart';
 import '../../../voice_evidence/voice_evidence.dart' show VoiceEvidenceOutcome;
 import '../../theme/agro_theme.dart';
 import '../../voice/voice_draft_gateway.dart' show voiceDraftGatewayProvider;
-import '../../voice/voice_draft_widgets.dart' show voiceDomainContextHints;
 import '../../voice/voice_evidence_hook.dart';
 import '../../voice/voice_form_dictation.dart';
-import '../../voice/voice_proposals_view.dart'
-    show VoiceContextExperimentSwitch, VoicePolicyBSwitch, VoiceProposalsButton;
 import '../../widgets/agro_ui.dart';
 import '../catalogs/catalog_dialogs.dart';
 import '../../widgets/layout/common.dart';
 import '../../widgets/forms/mode_notice.dart';
-import '../../../voice/voice_providers.dart'
-    show speechPortFactoryProvider, wholeTurnPortFactoryProvider;
+import '../../../voice/voice_providers.dart' show speechPortFactoryProvider;
 import 'form/application_form_notifier.dart';
 import 'form/application_form_state.dart';
 import 'form/application_form_voice_adapter.dart';
@@ -34,7 +28,6 @@ import 'form/application_products_step.dart';
 import 'form/application_review_step.dart';
 import 'form/application_who_step.dart';
 import '../operations/late_operations_screen.dart' show offerLateRegistration;
-
 export 'form/application_form_state.dart' show applicationPersonLabel;
 
 /// Nueva aplicación en tres pasos (ajuste tras el piloto X01, 2026-10-25).
@@ -88,14 +81,8 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen>
   void _openVoice() {
     _voice ??= VoiceFormDictation<VoiceApplicationDraft>(
       session: VoiceSessionController(
-        port: ref.read(
-          applicationVoiceWholeTurn
-              ? wholeTurnPortFactoryProvider
-              : speechPortFactoryProvider,
-        )(),
-        priorityHints: applicationVoiceWholeTurn
-            ? ApplicationFormVoiceAdapter.priorityHints
-            : null,
+        port: ref.read(speechPortFactoryProvider)(),
+        priorityHints: ApplicationFormVoiceAdapter.priorityHints,
       ),
       target: _voiceTarget,
     )..addListener(_onVoice);
@@ -546,28 +533,10 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen>
         docked: true,
         listeningHint: 'Diga chaco, superficie, producto y cantidad',
         example: '«En el chaco Norte, tres hectáreas, dos litros de herbicida»',
-        engineHint: applicationVoiceWholeTurn
-            ? 'Dicte la cantidad total de cada producto. Pulse «Terminar» '
-                  'para revisar los datos en los pasos 1 y 2.'
-            : 'Hable por frases cortas y pulse «Terminar» al acabar. Lo dictado '
-                  'aparece en los pasos 1 y 2.',
+        engineHint:
+            'Dicte la cantidad total de cada producto. Pulse «Terminar» '
+            'para revisar los datos en los pasos 1 y 2.',
         onClose: _notifier.hideVoicePanel,
-        diagnostics:
-            !applicationVoiceWholeTurn &&
-                voiceDiagnosticsBuild &&
-                _voiceTarget.catalog != null
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const VoicePolicyBSwitch(),
-                  VoiceContextExperimentSwitch(
-                    domainHints: () =>
-                        voiceDomainContextHints(_voiceTarget.catalog!),
-                  ),
-                  VoiceProposalsButton(describe: (_) => const []),
-                ],
-              )
-            : null,
       );
     }
     final voiceBlock = _voice?.blocksSave ?? false;

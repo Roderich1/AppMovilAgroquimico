@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import '../../data/app_log.dart';
-import 'local_speech_transcription_adapter.dart'
-    show LocalSpeechTranscriptionAdapter;
 import 'native_event_hub.dart';
 import 'whole_turn_profile.dart';
 import 'speech_transcription_port.dart';
@@ -12,12 +10,7 @@ import 'voice_engine_diagnostics.dart';
 
 /// Puerto local de transcripción del turno entero.
 ///
-/// Mismo motor nativo y mismos canales que [LocalSpeechTranscriptionAdapter],
-/// pero en modo `whole`: el micrófono graba todo el turno en memoria (tope
-/// [maxCapture]) y, al pulsar «Terminar», el modelo de revisión transcribe el
-/// audio entero de una vez. Vosk no segmenta, no produce parciales y no decide
-/// si el modelo corre. Un solo modelo por turno, la variante que diga
-/// [VoiceExperiment.turnVariant] al abrirlo; nunca se combinan resultados.
+/// Usa Whisper Small sobre todo el audio al pulsar «Terminar».
 ///
 /// Garantías:
 /// * **Nada tardío entra.** Cada turno lleva un número único en el proceso;
@@ -31,20 +24,12 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   WholeTurnTranscriptionAdapter({
     MethodChannel? method,
     EventChannel? event,
-    String? variant,
     WholeTurnDecoding? decoding,
     WholeTurnProfile? evaluation,
     this.maxCapture = defaultMaxCapture,
     this.transcriptionTimeout = defaultTranscriptionTimeout,
-  }) : _method =
-           method ??
-           const MethodChannel(
-             LocalSpeechTranscriptionAdapter.methodChannelName,
-           ),
-       _event =
-           event ??
-           const EventChannel(LocalSpeechTranscriptionAdapter.eventChannelName),
-       _fixedVariant = variant,
+  }) : _method = method ?? const MethodChannel(methodChannelName),
+       _event = event ?? const EventChannel(eventChannelName),
        _fixedDecoding = decoding,
        _fixedEvaluation = evaluation {
     _lease = NativeEventHub.attach(
@@ -55,6 +40,20 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         error.runtimeType.toString(),
       ),
     );
+  }
+
+  static const methodChannelName = 'agro.voice/local';
+  static const eventChannelName = 'agro.voice/local_events';
+  static int _lastGeneration = 0;
+
+  static String hintText(List<String> hints, {int maxChars = maxHintChars}) {
+    final out = StringBuffer();
+    for (final hint in hints.map((h) => h.trim()).where((h) => h.isNotEmpty)) {
+      if (out.length + hint.length + 2 > maxChars) break;
+      if (out.isNotEmpty) out.write(', ');
+      out.write(hint);
+    }
+    return out.isEmpty ? '' : '$out.';
   }
 
   /// Audio máximo de un turno. Es la ventana del modelo (30 s): más audio
@@ -93,8 +92,6 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   final MethodChannel _method;
   final EventChannel _event;
 
-  /// Variante fija (pruebas); sin ella, la del experimento al abrir el turno.
-  final String? _fixedVariant;
   late final NativeEventLease _lease;
 
   final StreamController<TranscriptionEvent> _events =
@@ -105,15 +102,11 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
   int _generation = 0;
   bool _delivered = false;
   bool _deadlineHit = false;
-  String _variantInUse = '';
   Stopwatch? _clock;
   int? _stopAtUs;
   Timer? _deadline;
   Timer? _stopGuard;
   Duration _turnBudget = Duration.zero;
-
-  /// Variante que correrá en el próximo turno.
-  String get variant => _fixedVariant ?? VoiceExperiment.instance.turnVariant;
 
   @override
   String get engineId => singleTranscriberTurnEngineId;
@@ -135,7 +128,6 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
       final map =
           await _method.invokeMapMethod<String, Object?>('describe') ??
           const <String, Object?>{};
-      final reviewAvailable = map['reviewAvailable'] as bool? ?? false;
       if (voiceDiagnosticsBuild) {
         final experiment = VoiceExperiment.instance;
         experiment.availableProcessors = (map['processors'] as num?)?.toInt();
@@ -143,22 +135,13 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
         experiment.vulkanDisabled = map['vulkanDisabled'] as bool?;
         experiment.vadPackaged = map['vadPresent'] as bool?;
       }
-      final variants =
-          (map['reviewVariants'] as List?)?.whereType<String>().toList() ??
-          const <String>[];
-      final models =
-          (map['reviewModels'] as Map?)?.cast<Object?, Object?>() ??
-          const <Object?, Object?>{};
-      final chosen = variant;
-      final usable = reviewAvailable && variants.contains(chosen);
-      final detail = !reviewAvailable
-          ? (map['reviewNativeLib'] as String? ??
-                map['reviewDetail'] as String? ??
-                'review-unavailable')
-          : (usable ? null : 'variant-missing:$chosen');
+      final model = map['model'] as String?;
+      final detail =
+          map['unavailableReason'] as String? ??
+          (model == null ? 'small-not-packaged' : null);
+      final usable = detail == null;
       AppLog.info(
-        'voz turno: variante=$chosen disponible=${usable ? 'si' : 'no'} '
-        'variantes=${variants.join('/')}${detail == null ? '' : ' motivo=$detail'}',
+        'voz turno: disponible=$usable${detail == null ? '' : ' motivo=$detail'}',
       );
       final availability = TranscriptionAvailability(
         recognizerAvailable: usable,
@@ -170,9 +153,8 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
           false => AirplaneMode.off,
           _ => AirplaneMode.unknown,
         },
-        engineName: 'Un solo transcriptor por turno ($chosen)',
-        engineVersion: models[chosen] as String? ?? '',
-        reviewDetail: usable ? 'turno-entero' : null,
+        engineName: 'whisper.cpp',
+        engineVersion: model ?? '',
         detail: detail,
       );
       _emit(TranscriptionAvailabilityObserved(availability));
@@ -197,8 +179,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
       return;
     }
     _turnOpen = true;
-    final generation = _generation =
-        LocalSpeechTranscriptionAdapter.nextGeneration();
+    final generation = _generation = ++_lastGeneration;
     _delivered = false;
     _deadlineHit = false;
     _clock = Stopwatch()..start();
@@ -206,7 +187,6 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     _turnBudget = request.maxTurnDuration < maxCapture
         ? request.maxTurnDuration
         : maxCapture;
-    _variantInUse = variant;
     final profile =
         _fixedEvaluation ??
         (voiceDiagnosticsBuild
@@ -216,8 +196,6 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     try {
       final reply = await _method.invokeMethod<String>('start', {
         'gen': generation,
-        'mode': 'whole',
-        'variant': _variantInUse,
         // Tope de la pista por debajo de los 223 tokens que whisper.cpp
         // admite (n_text_ctx / 2 − 1); más allá recorta el principio en
         // silencio. ~2,4 caracteres por token con nombres de productos
@@ -228,14 +206,10 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
                 generation,
                 priorityHints: request.priorityHints,
               )
-            : LocalSpeechTranscriptionAdapter.hintText([
-                ...?request.priorityHints,
-                ...request.hints,
-              ], maxChars: maxHintChars),
+            : hintText([...?request.priorityHints, ...request.hints]),
         'beamSize': decoding.beamSize,
         ...profile.nativeSettings,
         if (voiceDiagnosticsBuild) 'wholeCollectResources': true,
-        'review': false,
         'turnMaxMs': maxCapture.inMilliseconds,
         'turnTimeoutMs': transcriptionTimeout.inMilliseconds,
       });
@@ -424,7 +398,7 @@ final class WholeTurnTranscriptionAdapter implements SpeechTranscriptionPort {
     int asInt(Object? v) => (v as num?)?.round() ?? 0;
     final metric = SingleTranscriberTurnMetric(
       turn: _generation,
-      variant: info['variant'] as String? ?? _variantInUse,
+      variant: info['variant'] as String? ?? 'small',
       model: info['model'] as String? ?? '-',
       outcome: outcome,
       hadText: hadText,

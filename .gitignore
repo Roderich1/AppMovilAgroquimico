@@ -25,7 +25,6 @@ migrate_working_dir/
 
 # Flutter/Dart/Pub related
 **/doc/api/
-**/ios/Flutter/.last_build_id
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
@@ -38,11 +37,6 @@ migrate_working_dir/
 .env
 .env.*
 !.env.example
-
-# Generated iOS build configuration
-/ios/Flutter/ephemeral/
-/ios/Flutter/Generated.xcconfig
-/ios/Flutter/flutter_export_environment.sh
 
 # Symbolication related
 app.*.symbols
@@ -63,10 +57,11 @@ android/key.properties
 **/*.jks
 **/*.keystore
 
-# APK del banco de pruebas de voz (EVOLUTION-3, Fase 0). Se entregan por ruta y
-# SHA-256, no por el repositorio: son ~160 MB regenerables con
-# `benchmark/voice_benchmark/tool/` y `flutter build apk --release --flavor ...`.
-artifacts/voice-benchmark/
+# Capturas y otros artefactos locales regenerables.
+/artifacts/
+
+# Flutter puede generar estos archivos al leer dependencias.
+/ios/
 
 # Voz local (F09, #165/#166): modelos y librerías nativas NO se versionan.
 # Los regeneran, con SHA-256 verificado, tool/voice_local/fetch_voice_models.sh

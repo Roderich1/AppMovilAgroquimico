@@ -143,9 +143,7 @@ enum TranscriptionEngineRoute {
   /// Servicio de reconocimiento del teléfono. Puede usar red.
   systemDefault,
 
-  /// Modelo de voz incluido en la propia aplicación (Vosk y, si está, una
-  /// segunda pasada local). No depende de ningún servicio del sistema ni usa
-  /// red: el audio se procesa dentro del proceso de la app (#165, #166).
+  /// Reconocimiento local con el modelo incluido en la APK.
   embedded,
 }
 
@@ -172,18 +170,10 @@ sealed class TranscriptionEvent {
 /// `EVO-009-REQ-019`: es sólo texto, no alimenta ninguna decisión. Nunca se
 /// acumula por su cuenta en el texto de sesión.
 final class TranscriptionPartial extends TranscriptionEvent {
-  const TranscriptionPartial(
-    this.text, {
-    required this.elapsed,
-    this.reviewing = 0,
-  });
+  const TranscriptionPartial(this.text, {required this.elapsed});
 
   final String text;
   final Duration elapsed;
-
-  /// Frases ya cerradas que esperan la segunda pasada. Siguen siendo
-  /// provisionales: forman parte de [text] y todavía no son segmento.
-  final int reviewing;
 
   /// Nunca incluye el texto: los registros no deben contener lo dictado.
   @override
@@ -201,10 +191,6 @@ final class TranscriptionSegment extends TranscriptionEvent {
     this.text, {
     required this.elapsed,
     this.sequence,
-    this.revised = false,
-    this.numericDisagreement = false,
-    this.reviewConflictFields = const {},
-    this.reviewSingleFields = const {},
     this.turn,
   });
 
@@ -220,34 +206,10 @@ final class TranscriptionSegment extends TranscriptionEvent {
   /// se reconoce por él; sin número, vale la regla de un segmento por turno.
   final int? sequence;
 
-  /// El texto es el de la segunda pasada, elegido frente al de la primera.
-  final bool revised;
-
-  /// Una segunda lectura válida de esta misma frase leyó **otros valores** de
-  /// cantidad, unidad o moneda (no sólo otra forma de escribirlos). [text]
-  /// sigue siendo una sola transcripción —la de la primera pasada—; esto es
-  /// una marca aparte, sin texto, para que lo que interprete [text] deje sus
-  /// cifras por revisar en lugar de darlas por buenas (POCO 2026-11-08).
-  ///
-  /// Nunca es `true` si no hubo segunda lectura válida: no llegó a tiempo,
-  /// vino vacía, era no-habla o degenerada.
-  final bool numericDisagreement;
-
-  /// Sólo con la política experimental B (diagnóstico, 2026-11-09): campos
-  /// por revisar porque los dos reconocedores leen valores distintos
-  /// (`quantity`, `price`, `currency`, `unit`, `number`, `area`). Vacíos con
-  /// [numericDisagreement]: se revisan todas las cifras (regla A).
-  final Set<String> reviewConflictFields;
-
-  /// Sólo con la política B: campos que trajo un solo reconocedor o cuya
-  /// cifra uno de los dos no pudo leer. Se proponen, pero por revisar.
-  final Set<String> reviewSingleFields;
-
   @override
   String toString() =>
       'TranscriptionSegment(chars=${text.length}, '
-      'elapsed=${elapsed.inMilliseconds}ms'
-      '${numericDisagreement ? ', numericDisagreement' : ''})';
+      'elapsed=${elapsed.inMilliseconds}ms)';
 }
 
 /// El motor dejó de escuchar. Siempre llega, gane o falle el turno.
@@ -370,8 +332,6 @@ final class TranscriptionAvailability {
     this.airplaneMode = AirplaneMode.unknown,
     this.engineName = '',
     this.engineVersion = '',
-    this.reviewModel,
-    this.reviewDetail,
     this.detail,
   });
 
@@ -384,9 +344,7 @@ final class TranscriptionAvailability {
       supportedLocales = const [],
       airplaneMode = AirplaneMode.unknown,
       engineName = '',
-      engineVersion = '',
-      reviewModel = null,
-      reviewDetail = null;
+      engineVersion = '';
 
   /// `isRecognitionAvailable()`: hay algún reconocedor instalado.
   final bool recognizerAvailable;
@@ -418,17 +376,6 @@ final class TranscriptionAvailability {
   final String engineName;
   final String engineVersion;
 
-  /// Modelo de la segunda pasada local, si este motor la tiene y puede
-  /// ejecutarla aquí; `null` si no.
-  final String? reviewModel;
-
-  /// Por qué la segunda pasada se usa o no en este aparato (#166): un código
-  /// como `review-ok`, `review-not-built`, `review-low-ram-device`,
-  /// `review-ram-below:<MiB>` o `review-load-failed:<código>`. `null` si el
-  /// motor no tiene segunda pasada. Sin [reviewModel], el recorrido es sólo el
-  /// de la primera pasada. Nunca contenido dictado.
-  final String? reviewDetail;
-
   /// Diagnóstico técnico. Nunca contenido dictado.
   final String? detail;
 
@@ -451,7 +398,6 @@ final class TranscriptionRequest {
     this.route = TranscriptionEngineRoute.onDevice,
     this.hints = const [],
     this.priorityHints,
-    this.review = true,
   });
 
   /// Locale concreto que se intentará. Lo elige `VoiceLocalePolicy`, nunca el
@@ -474,7 +420,7 @@ final class TranscriptionRequest {
   final TranscriptionEngineRoute route;
 
   /// Pista de vocabulario: nombres del catálogo y de personas que pueden
-  /// dictarse. Sólo la usa un motor que la admite (la segunda pasada local);
+  /// dictarse. Orienta el modelo local;
   /// no restringe lo que se puede dictar ni convierte nada en esos nombres.
   final List<String> hints;
 
@@ -482,9 +428,6 @@ final class TranscriptionRequest {
   /// entero los coloca antes de los nombres rotativos. Si falta la
   /// lista, conserva sus términos de referencia.
   final List<String>? priorityHints;
-
-  /// Pide la segunda pasada local si el motor la tiene.
-  final bool review;
 
   TranscriptionRequest withLocale(String value) => TranscriptionRequest(
     locale: value,
@@ -494,7 +437,6 @@ final class TranscriptionRequest {
     route: route,
     hints: hints,
     priorityHints: priorityHints,
-    review: review,
   );
 }
 

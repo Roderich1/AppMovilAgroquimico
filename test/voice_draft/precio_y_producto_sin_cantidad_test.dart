@@ -1,5 +1,4 @@
 import 'package:agroquimicos/domain/models.dart';
-import 'package:agroquimicos/presentation/voice/voice_quantity_facts.dart';
 import 'package:agroquimicos/voice_draft/catalog/voice_catalog.dart';
 import 'package:agroquimicos/voice_draft/core/draft_field.dart';
 import 'package:agroquimicos/voice_draft/purchase/purchase_interpreter.dart';
@@ -178,27 +177,6 @@ void main() {
         expect(l.price.isResolved, isFalse, reason: text);
       }
     });
-  });
-
-  group('lo que extrae el comparador no se pierde en el formulario', () {
-    // Misma lectura de tokens (cifra seguida de moneda) en los dos: si el
-    // comparador ve una moneda tras el importe, el formulario la conserva,
-    // aunque el precio quede en duda.
-    for (final text in const [
-      'Compré 5 litros de Herbicida DEMO, 120 Bolivianos en el litro.',
-      'compré cinco litros de herbicida demo ciento veinte bolivianos litro',
-      'compré cinco litros de herbicida demo, 120 bolivianos',
-      'compré cinco litros de herbicida demo a 120 bolivianos de litro',
-      'compré cinco litros de herbicida demo haciendo veinte bolivianos el '
-          'litro',
-    ]) {
-      test(text, () {
-        final facts = voiceQuantityFacts(text);
-        expect(facts, contains('cbob'));
-        final l = run([text]).draft.lines.single;
-        expect(l.currency.value, CurrencyCode.bob);
-      });
-    }
   });
 
   group('producto dicho sin cantidad', () {

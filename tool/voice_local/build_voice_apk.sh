@@ -19,7 +19,7 @@ case "$ABI" in
   *) echo "ABI: x64 o arm64" >&2; exit 2 ;;
 esac
 [ -f android/app/voice-models/voice/manifest.json ] || { echo "faltan los modelos: fetch_voice_models.sh" >&2; exit 1; }
-[ -f "android/app/src/main/jniLibs/$SPLIT/libagro_whisper.so" ] || echo "AVISO: sin libagro_whisper.so para $SPLIT; la segunda pasada quedará no disponible" >&2
+[ -f "android/app/src/main/jniLibs/$SPLIT/libagro_whisper.so" ] || echo "AVISO: sin libagro_whisper.so para $SPLIT; la voz quedará no disponible" >&2
 
 gradle=android/app/build.gradle.kts; manifest=android/app/src/main/AndroidManifest.xml
 # Se restaura desde una copia, no desde git: así no se pierde ningún cambio
@@ -46,15 +46,8 @@ flutter build apk --profile --split-per-abi --target-platform "$PLATFORM" \
   ${AGRO_API_BASE_URL:+--dart-define=AGRO_API_BASE_URL="$AGRO_API_BASE_URL"} > "$OUT/build-$ABI.log" 2>&1 \
   || { tail -30 "$OUT/build-$ABI.log"; exit 1; }
 restore; trap - EXIT
-# El modelo de revisión empaquetado (fetch_voice_models.sh base|small|none).
-# Con base el nombre no cambia; con otro, lo lleva para no confundirlas.
-REVIEW=$(python -I -c "import json,sys; w=json.load(open(sys.argv[1],encoding='utf-8')).get('whisper'); print(w.get('variant') or w['name'].split('-')[1] if w else 'none')" android/app/voice-models/voice/manifest.json)
-# Alternativas empaquetadas (fetch_voice_models.sh both): van al nombre con «+».
-ALT=$(python -I -c "import json,sys; print('+'.join(sorted(json.load(open(sys.argv[1],encoding='utf-8')).get('whisperAlternatives',{}))))" android/app/voice-models/voice/manifest.json)
-TAG=""; [ "$REVIEW" = base ] || TAG="-review-$REVIEW"; [ -z "$ALT" ] || TAG="$TAG+$ALT"
-APK="$OUT/agrocuentas-voz-$(git rev-parse --short HEAD)-$SPLIT$TAG-profile.apk"
+APK="$OUT/agrocuentas-voz-$(git rev-parse --short HEAD)-$SPLIT-small-q5_1-profile.apk"
 cp "build/app/outputs/flutter-apk/app-$SPLIT-profile.apk" "$APK"
 echo "APK $APK"
-echo "Revisión $REVIEW"
-echo "Mobile $(git rev-parse HEAD)$( [ -n "$(git status --porcelain --untracked-files=no)" ] && echo ' + cambios sin commit')"
+echo "Mobile $(git rev-parse HEAD)"
 echo "SHA-256 $(sha256sum < "$APK" | awk '{print $1}') · $(stat -c %s "$APK") B"

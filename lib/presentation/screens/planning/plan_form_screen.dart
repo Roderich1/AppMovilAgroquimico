@@ -15,24 +15,14 @@ import '../../widgets/agro_ui.dart';
 import '../catalogs/catalog_dialogs.dart';
 import '../../widgets/layout/common.dart';
 import '../../widgets/forms/mode_notice.dart';
-import '../../voice/voice_draft_widgets.dart'
-    show
-        voiceDomainContextHints,
-        voiceProductAndFarmHints,
-        voiceVocabularyHints;
+import '../../voice/voice_draft_widgets.dart' show voiceProductAndFarmHints;
 import '../../voice/voice_evidence_hook.dart';
-import '../../voice/voice_proposals_view.dart'
-    show VoiceContextExperimentSwitch, VoicePolicyBSwitch, VoiceProposalsButton;
-import '../../../voice/port/voice_engine_diagnostics.dart'
-    show voiceDiagnosticsBuild;
 import '../../voice/voice_form_dictation.dart';
 import '../../../voice/session/voice_session_controller.dart';
 import '../../../voice/session/voice_session_state.dart';
-import '../../../voice/voice_providers.dart'
-    show speechPortFactoryProvider, wholeTurnPortFactoryProvider;
+import '../../../voice/voice_providers.dart' show speechPortFactoryProvider;
 import '../../../voice_draft/catalog/voice_catalog.dart';
 import '../../../voice_draft/core/draft_field.dart';
-import '../../../voice_draft/core/numeric_review.dart';
 import '../../../voice_draft/interpretation/voice_intent.dart';
 import '../../../voice_draft/plan/plan_interpreter.dart';
 import '../../../voice_draft/plan/voice_plan_draft.dart';
@@ -130,12 +120,8 @@ class _PlanFormScreenState extends ConsumerState<PlanFormScreen>
   void _openVoice() {
     voice ??= VoiceFormDictation<VoicePlanDraft>(
       session: VoiceSessionController(
-        port: ref.read(
-          _planVoiceWholeTurn
-              ? wholeTurnPortFactoryProvider
-              : speechPortFactoryProvider,
-        )(),
-        priorityHints: _planVoiceWholeTurn ? _PlanVoice.priorityHints : null,
+        port: ref.read(speechPortFactoryProvider)(),
+        priorityHints: _PlanVoice.priorityHints,
       ),
       target: _voiceTarget,
     )..addListener(_onVoice);
@@ -813,30 +799,10 @@ class _PlanFormScreenState extends ConsumerState<PlanFormScreen>
         example:
             '«Chaco Norte, tres hectáreas, fungicida a dos litros por '
             'hectárea»',
-        engineHint: _planVoiceWholeTurn
-            ? 'Dicte la dosis por hectárea de cada producto y pulse «Terminar» '
-                  'para revisar el plan.'
-            : 'Hable por frases cortas: chaco, área y la dosis por hectárea de '
-                  'cada producto. Pulse «Terminar» al acabar.',
+        engineHint:
+            'Dicte la dosis por hectárea de cada producto y pulse «Terminar» '
+            'para revisar el plan.',
         onClose: () => setState(() => showVoice = false),
-        // Sólo en la compilación de diagnóstico: política B, comparar pistas
-        // y lo que propuso cada motor (ruta por frases).
-        diagnostics:
-            !_planVoiceWholeTurn &&
-                voiceDiagnosticsBuild &&
-                _voiceTarget.catalog != null
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const VoicePolicyBSwitch(),
-                  VoiceContextExperimentSwitch(
-                    domainHints: () =>
-                        voiceDomainContextHints(_voiceTarget.catalog!),
-                  ),
-                  VoiceProposalsButton(describe: (_) => const []),
-                ],
-              )
-            : null,
       );
     }
     return FutureBuilder<_PlanCatalogs>(

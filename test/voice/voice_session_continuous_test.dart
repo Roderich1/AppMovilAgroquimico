@@ -38,7 +38,6 @@ final class _ContinuousPort implements SpeechTranscriptionPort {
         onDeviceApiReports: false,
         installedLocales: ['es'],
         supportedLocales: ['es'],
-        reviewModel: 'whisper-base-q5_1',
       );
 
   @override
@@ -106,7 +105,6 @@ void main() {
       final r = port.requests.single;
       expect(r.maxTurnDuration, const Duration(minutes: 5));
       expect(r.hints, ['Glifosato', 'Ana Quispe']);
-      expect(r.review, isTrue);
       session.dispose();
     });
   });
@@ -120,12 +118,10 @@ void main() {
           const TranscriptionPartial(
             'compré dos litros',
             elapsed: Duration.zero,
-            reviewing: 1,
           ),
         );
         async.flushMicrotasks();
         expect(session.snapshot.partialText, 'compré dos litros');
-        expect(session.snapshot.reviewing, 1);
         expect(session.snapshot.committedText, isEmpty);
 
         port.emit(seg('Compré dos litros de glifosato.', 0));
@@ -194,20 +190,6 @@ void main() {
       expect(session.snapshot.status, VoiceSessionStatus.preview);
       expect(session.snapshot.committedText, isEmpty);
       expect(port.requests, hasLength(1));
-      session.dispose();
-    });
-  });
-
-  test('la revisión se puede desactivar para el siguiente dictado', () {
-    fakeAsync((async) {
-      begin(async);
-      session.stopListening();
-      port.end(TranscriptionEndReason.stoppedByUser);
-      async.flushMicrotasks();
-      session.setReviewEnabled(false);
-      session.startListening();
-      async.flushMicrotasks();
-      expect(port.requests.last.review, isFalse);
       session.dispose();
     });
   });

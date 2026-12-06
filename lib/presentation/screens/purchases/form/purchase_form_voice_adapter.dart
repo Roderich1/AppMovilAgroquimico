@@ -6,7 +6,6 @@ import '../../../widgets/layout/common.dart' show formatForInput;
 import '../../../../voice/session/voice_session_state.dart';
 import '../../../../voice_draft/catalog/voice_catalog.dart';
 import '../../../../voice_draft/core/draft_field.dart';
-import '../../../../voice_draft/core/numeric_review.dart';
 import '../../../../voice_draft/interpretation/voice_intent.dart';
 import '../../../../voice_draft/purchase/purchase_interpreter.dart';
 import '../../../../voice_draft/purchase/voice_purchase_draft.dart';
@@ -42,7 +41,6 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
   VoiceCatalog? catalog;
   List<CatalogEntry> _campaigns = const [];
   final List<String> _notices = [];
-  int _seenDisagreements = 0;
   int? _contextKey;
 
   void updateCatalog(
@@ -166,8 +164,6 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
   @override
   VoicePurchaseDraft startShadow() {
     _notices.clear();
-    _seenDisagreements =
-        readVoice()?.session.snapshot.numericDisagreements ?? 0;
     _contextKey = null;
     var shadow = VoicePurchaseDraft.start(catalog!);
     final last = readState().lines.lastOrNull;
@@ -205,41 +201,7 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
     }
     if (r.unplacedPrice != null) _notices.add(r.unplacedPrice!.message);
     if (r.lineNotice != null) _notices.add(r.lineNotice!);
-    var next = r.draft;
-    if (session.numericDisagreements > _seenDisagreements) {
-      _seenDisagreements = session.numericDisagreements;
-      next = _reviewDisagreement(
-        shadow,
-        next,
-        session.reviewConflictFields,
-        session.reviewSingleFields,
-      );
-    }
-    return next;
-  }
-
-  static VoicePurchaseDraft _reviewDisagreement(
-    VoicePurchaseDraft before,
-    VoicePurchaseDraft after,
-    Set<String> conflict,
-    Set<String> single,
-  ) {
-    if (conflict.isEmpty && single.isEmpty) {
-      return reviewPurchaseNumbers(before, after, numericDisagreementMessage);
-    }
-    final conflictFields = purchaseFieldsFor(conflict);
-    final marked = reviewPurchaseNumbers(
-      before,
-      after,
-      numericDisagreementMessage,
-      only: conflictFields,
-    );
-    return reviewPurchaseNumbers(
-      before,
-      marked,
-      singleSourceMessage,
-      only: purchaseFieldsFor(single).difference(conflictFields),
-    );
+    return r.draft;
   }
 
   static String _otherIntent(VoiceIntent intent) => switch (intent) {
