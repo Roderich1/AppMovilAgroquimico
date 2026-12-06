@@ -205,6 +205,56 @@ void main() {
     await reopenAndCheck('Seguir editando');
   });
 
+  for (final productCount in [1, 2]) {
+    testWidgets(
+      'borrador con $productCount líneas permite quitar todos los productos',
+      (tester) async {
+        final db = await open(tester, 'compra-vacia-$productCount');
+        await choose(tester, 'Proveedor', 'Proveedor');
+
+        await openPurchaseLine(tester);
+        await choose(tester, 'Producto', 'Glifosato');
+        await tester.enterText(field('Cantidad comprada'), '2');
+        await tester.enterText(field('Precio por L'), '45');
+        await settle(tester);
+        if (productCount == 2) {
+          await tapKey(tester, 'purchase-line-next');
+          await choose(tester, 'Producto', 'Fungicida sistémico');
+          await tester.enterText(field('Cantidad comprada'), '3');
+          await tester.enterText(field('Precio por L'), '12');
+          await settle(tester);
+        }
+
+        for (var index = productCount - 1; index >= 0; index--) {
+          await openPurchaseLine(tester, index);
+          expect(find.text('Quitar este producto'), findsOneWidget);
+          await tapKey(tester, 'purchase-line-remove-$index');
+          expect(purchaseLineSheetOpen(), isFalse);
+          expect(find.byKey(Key('purchase-line-$index')), findsNothing);
+        }
+
+        expect(find.text('Añadir producto'), findsOneWidget);
+        expect(find.text('Añadir otro producto'), findsNothing);
+        final supplier = tester.widget<AdaptiveEntityPicker<Row>>(
+          picker('Proveedor'),
+        );
+        expect(supplier.value?['name'], 'Proveedor');
+
+        await tapKey(tester, 'purchase-continue');
+        expect(find.text('Añada al menos un producto.'), findsOneWidget);
+        expect(find.byKey(const Key('purchase-confirm')), findsNothing);
+        expect(await rows(tester, db, 'purchases'), isEmpty);
+
+        ScaffoldMessenger.of(tester.element(find.byType(PurchaseFormScreen)))
+            .removeCurrentSnackBar();
+        await settle(tester);
+        await tapKey(tester, 'purchase-add-line');
+        expect(purchaseLineSheetOpen(), isTrue);
+        expect(textOf(tester, 'Cantidad comprada'), isEmpty);
+      },
+    );
+  }
+
   for (final scale in [1.3, 2.0]) {
     testWidgets('teclado abierto y letra al ${(scale * 100).round()} %: '
         'campos, «Listo» y «Añadir otro» alcanzables, sin desbordes', (
