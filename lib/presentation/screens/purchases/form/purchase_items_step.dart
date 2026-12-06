@@ -227,7 +227,9 @@ List<Widget> buildPurchaseItemsStep({
         ),
     DashedAddButton(
       key: const Key('purchase-add-line'),
-      label: onlyBlank ? 'Añadir producto' : 'Añadir otro producto',
+      label: onlyBlank || state.lines.isEmpty
+          ? 'Añadir producto'
+          : 'Añadir otro producto',
       onPressed: state.saving ? null : onAddLine,
     ),
   ];

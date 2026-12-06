@@ -341,19 +341,17 @@ class PurchaseLineSheet extends StatelessWidget {
           ),
         ],
       ),
-      if (state.lines.length > 1) ...[
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: Key('purchase-line-remove-$index'),
-            onPressed: state.saving ? null : onRemoveLine,
-            style: TextButton.styleFrom(foregroundColor: AgroColors.danger),
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Quitar este producto'),
-          ),
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: Key('purchase-line-remove-$index'),
+          onPressed: state.saving ? null : onRemoveLine,
+          style: TextButton.styleFrom(foregroundColor: AgroColors.danger),
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('Quitar este producto'),
         ),
-      ],
+      ),
     ];
   }
 
