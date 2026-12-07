@@ -1,8 +1,7 @@
 /// Diagnóstico de la compra por voz en turno entero (F09): modelo del
 /// próximo turno, decodificación y métricas de los turnos.
 ///
-/// La compra usa siempre el turno entero con Whisper small y haz de 5
-/// ([purchaseVoiceWholeTurn]); esta tarjeta sólo aparece en la compilación de
+/// La compra usa Whisper Small con haz de 5. Esta tarjeta aparece en la compilación de
 /// diagnóstico. Las métricas son números y códigos: nunca texto dictado ni
 /// audio.
 library;
@@ -13,7 +12,6 @@ import '../../voice/port/whole_turn_profile.dart';
 import '../../voice/port/voice_engine_diagnostics.dart';
 import '../../voice/session/voice_session_controller.dart';
 import '../../voice/session/voice_session_state.dart';
-import 'voice_purchase_port.dart';
 
 /// Tarjeta de diagnóstico en «Compra por voz»: modelo del próximo turno y
 /// métricas de los turnos de esta sesión de la app. Sólo en la compilación de
@@ -38,7 +36,7 @@ class _VoiceSingleTranscriberPanelState
   @override
   Widget build(BuildContext context) {
     final experiment = VoiceExperiment.instance;
-    if (!widget.enabled || !purchaseVoiceWholeTurn) {
+    if (!widget.enabled) {
       return const SizedBox.shrink();
     }
     final snapshot = widget.session.snapshot;

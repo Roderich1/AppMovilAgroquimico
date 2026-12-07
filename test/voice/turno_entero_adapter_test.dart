@@ -1,4 +1,3 @@
-import 'package:agroquimicos/voice/port/local_speech_transcription_adapter.dart';
 import 'package:agroquimicos/voice/port/whole_turn_profile.dart';
 import 'package:agroquimicos/voice/port/speech_transcription_port.dart';
 import 'package:agroquimicos/voice/port/voice_engine_diagnostics.dart';
@@ -14,9 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const method = MethodChannel(
-    LocalSpeechTranscriptionAdapter.methodChannelName,
-  );
+  const method = MethodChannel(WholeTurnTranscriptionAdapter.methodChannelName);
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
@@ -29,41 +26,21 @@ void main() {
     describe = null;
     VoiceExperiment.instance.reset();
     VoiceExperiment.instance.clearTurnMetrics();
-    VoiceExperiment.instance.turnVariant = 'base';
   });
 
-  WholeTurnTranscriptionAdapter build({
-    String? variant,
-    WholeTurnProfile? evaluation,
-  }) {
+  WholeTurnTranscriptionAdapter build({WholeTurnProfile? evaluation}) {
     calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(method, (call) async {
       calls.add(call);
       return switch (call.method) {
         'start' => startReply,
         'describe' =>
-          describe ??
-              {
-                'modelPresent': true,
-                'engineName': 'Vosk (vosk-android 0.3.75)',
-                'engineVersion': 'vosk-model-small-es-0.42',
-                'reviewModel': 'whisper-base-q5_1',
-                'reviewAvailable': true,
-                'reviewVariants': ['base', 'small'],
-                'reviewModels': {
-                  'base': 'whisper-base-q5_1',
-                  'small': 'whisper-small-q5_1',
-                },
-                'airplaneMode': true,
-              },
+          describe ?? {'model': 'whisper-small-q5_1', 'airplaneMode': true},
         _ => null,
       };
     });
     addTearDown(() => messenger.setMockMethodCallHandler(method, null));
-    final adapter = WholeTurnTranscriptionAdapter(
-      variant: variant,
-      evaluation: evaluation,
-    );
+    final adapter = WholeTurnTranscriptionAdapter(evaluation: evaluation);
     addTearDown(adapter.dispose);
     return adapter;
   }
@@ -79,20 +56,20 @@ void main() {
 
   void native(Map<String, Object?> payload) {
     messenger.handlePlatformMessage(
-      LocalSpeechTranscriptionAdapter.eventChannelName,
+      WholeTurnTranscriptionAdapter.eventChannelName,
       const StandardMethodCodec().encodeSuccessEnvelope(payload),
       (_) {},
     );
   }
 
-  Map<String, Object?> info({String variant = 'base'}) => {
+  Map<String, Object?> info() => {
     'audioMs': 7600,
     'speechMs': 2450,
     'speechRmsDbfs': -30.4,
     'loadMs': 0,
     'inferenceMs': 3600,
-    'variant': variant,
-    'model': 'whisper-$variant-q5_1',
+    'variant': 'small',
+    'model': 'whisper-small-q5_1',
     'closedBy': 'stoppedByUser',
   };
 
@@ -112,7 +89,6 @@ void main() {
     'vista previa aislada con perfil completo y descarte al terminar',
     () async {
       final adapter = build(
-        variant: 'small',
         evaluation: const WholeTurnProfile(
           threads: 8,
           previewMs: 1200,
@@ -149,7 +125,7 @@ void main() {
         'outcome': 'ok',
         'text': 'dos litros',
         'info': {
-          ...info(variant: 'small'),
+          ...info(),
           'effectiveBackend': 'cpu',
           'threads': 6,
           'threadsRequested': 8,
@@ -186,48 +162,28 @@ void main() {
     },
   );
 
-  test('la disponibilidad depende de que la variante elegida esté en el '
-      'APK; el modelo informado es el de esa variante', () async {
-    final a = build(variant: 'small');
-    final availability = await a.checkAvailability('es');
-    expect(availability.recognizerAvailable, isTrue);
-    expect(availability.engineVersion, 'whisper-small-q5_1');
-    expect(availability.engineName, contains('small'));
-    // Sin revisión aparte: la interfaz no ofrece «Revisar cada frase».
-    expect(availability.reviewModel, isNull);
+  test(
+    'la disponibilidad exige Whisper Small y la biblioteca nativa',
+    () async {
+      final port = build();
+      final available = await port.checkAvailability('es');
+      expect(available.recognizerAvailable, isTrue);
+      expect(available.engineVersion, 'whisper-small-q5_1');
 
-    describe = {
-      'modelPresent': true,
-      'reviewAvailable': true,
-      'reviewVariants': ['base'],
-      'reviewModels': {'base': 'whisper-base-q5_1'},
-      'airplaneMode': false,
-    };
-    final missing = await build(variant: 'small').checkAvailability('es');
-    expect(missing.recognizerAvailable, isFalse);
-    expect(missing.detail, 'variant-missing:small');
+      for (final reason in ['small-not-packaged', 'UnsatisfiedLinkError']) {
+        describe = {'unavailableReason': reason};
+        final missing = await port.checkAvailability('es');
+        expect(missing.recognizerAvailable, isFalse);
+        expect(missing.detail, reason);
+      }
+    },
+  );
 
-    describe = {
-      'modelPresent': true,
-      'reviewAvailable': false,
-      'reviewNativeLib': 'UnsatisfiedLinkError',
-      'reviewVariants': <String>[],
-      'airplaneMode': false,
-    };
-    final noLib = await build().checkAvailability('es');
-    expect(noLib.recognizerAvailable, isFalse);
-    expect(noLib.detail, 'UnsatisfiedLinkError');
-  });
-
-  test('abre el turno en modo entero con la variante del experimento, la '
+  test('abre el turno con la '
       'pista del catálogo y los topes explícitos', () async {
-    VoiceExperiment.instance.turnVariant = 'small';
     final adapter = build(evaluation: const WholeTurnProfile());
     await adapter.start(request);
     final args = startArgs();
-    expect(args['mode'], 'whole');
-    expect(args['variant'], 'small');
-    expect(args['review'], isFalse);
     expect(args['turnMaxMs'], 30000);
     expect(args['turnTimeoutMs'], 45000);
     expect(
@@ -276,8 +232,8 @@ void main() {
     expect(calls.where((c) => c.method == 'stop'), hasLength(1));
 
     final metric = VoiceExperiment.instance.turnMetrics.single;
-    expect(metric.variant, 'base');
-    expect(metric.model, 'whisper-base-q5_1');
+    expect(metric.variant, 'small');
+    expect(metric.model, 'whisper-small-q5_1');
     expect(metric.outcome, 'ok');
     expect(metric.hadText, isTrue);
     expect(metric.inferenceMs, 3600);
@@ -385,7 +341,7 @@ void main() {
 
   test('modelo no disponible: el error nativo cierra el turno con su código '
       'y la sesión queda recuperable', () async {
-    final adapter = build(variant: 'small');
+    final adapter = build();
     final events = <TranscriptionEvent>[];
     adapter.events.listen(events.add);
     await adapter.start(request);
@@ -396,20 +352,20 @@ void main() {
       'text': null,
       'ms': 0,
       'outcome': 'unavailable',
-      'info': {...info(variant: 'small'), 'detail': 'review-model-load'},
+      'info': {...info(), 'detail': 'model-load'},
     });
     native({
       'type': 'error',
       'gen': gen(),
       'code': 'recognizerUnavailable',
-      'detail': 'review-model-load',
+      'detail': 'model-load',
     });
     native({'type': 'ended', 'gen': gen(), 'reason': 'error'});
     await Future<void>.delayed(Duration.zero);
     expect(events.whereType<TranscriptionSegment>(), isEmpty);
     final failed = events.whereType<TranscriptionFailed>().single;
     expect(failed.code, TranscriptionErrorCode.recognizerUnavailable);
-    expect(failed.detail, 'review-model-load');
+    expect(failed.detail, 'model-load');
     expect(
       events.whereType<TranscriptionTurnEnded>().single.reason,
       TranscriptionEndReason.error,
@@ -595,8 +551,8 @@ void main() {
       experiment.noteTurn(
         SingleTranscriberTurnMetric(
           turn: i,
-          variant: 'base',
-          model: 'whisper-base-q5_1',
+          variant: 'small',
+          model: 'whisper-small-q5_1',
           outcome: 'ok',
           hadText: true,
           audioMs: 1000,
@@ -622,18 +578,15 @@ void main() {
 
     test('por defecto: small y haz de 5; la anterior (voraz) sigue '
         'disponible para volver atrás', () {
-      expect(VoiceExperiment.defaultTurnVariant, 'small');
       expect(VoiceExperiment.defaultTurnDecoding, WholeTurnDecoding.beam5);
       expect(WholeTurnDecoding.beam5.beamSize, 5);
       expect(WholeTurnDecoding.greedy.beamSize, 1);
     });
 
     test('el motor recibe el ancho del haz elegido', () async {
-      VoiceExperiment.instance.turnVariant = 'small';
       VoiceExperiment.instance.turnDecoding = WholeTurnDecoding.beam5;
       await build().start(request);
       expect(startArgs()['beamSize'], 5);
-      expect(startArgs()['variant'], 'small');
 
       VoiceExperiment.instance.turnDecoding = WholeTurnDecoding.greedy;
       await build().start(request);
@@ -675,7 +628,7 @@ void main() {
         'ms': 9000,
         'outcome': 'ok',
         'info': {
-          ...info(variant: 'small'),
+          ...info(),
           'beamSize': 5,
           'leadingQuietMs': 350,
           'trailingQuietMs': 1200,

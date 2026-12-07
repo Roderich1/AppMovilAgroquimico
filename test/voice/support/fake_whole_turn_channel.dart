@@ -1,4 +1,4 @@
-import 'package:agroquimicos/voice/port/local_speech_transcription_adapter.dart';
+import 'package:agroquimicos/voice/port/whole_turn_transcription_adapter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,11 +9,7 @@ final class FakeWholeTurnChannel {
     _messenger.setMockMethodCallHandler(_commands, (call) async {
       switch (call.method) {
         case 'describe':
-          return {
-            'reviewAvailable': true,
-            'reviewVariants': ['small'],
-            'reviewModels': {'small': 'whisper-small-q5_1'},
-          };
+          return {'model': 'whisper-small-q5_1'};
         case 'start':
           _starts.add((call.arguments as Map).cast<Object?, Object?>());
       }
@@ -26,10 +22,10 @@ final class FakeWholeTurnChannel {
   }
 
   static const _commands = MethodChannel(
-    LocalSpeechTranscriptionAdapter.methodChannelName,
+    WholeTurnTranscriptionAdapter.methodChannelName,
   );
   static const _events = MethodChannel(
-    LocalSpeechTranscriptionAdapter.eventChannelName,
+    WholeTurnTranscriptionAdapter.eventChannelName,
   );
 
   final WidgetTester _tester;
@@ -41,8 +37,6 @@ final class FakeWholeTurnChannel {
   Map<Object?, Object?> get start => _starts.single;
 
   void expectOperationalProfile() {
-    expect(start['mode'], 'whole');
-    expect(start['variant'], 'small');
     expect(start['beamSize'], 5);
     expect(start['wholeThreads'], 8);
     expect(start['previewIntervalMs'], 0);

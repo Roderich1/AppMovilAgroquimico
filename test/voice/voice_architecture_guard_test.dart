@@ -201,9 +201,7 @@ void main() {
 
     test('sólo los adaptadores conocen los canales de plataforma', () {
       for (final file in voiceFiles()) {
-        if (file.path.endsWith('android_speech_transcription_adapter.dart') ||
-            file.path.endsWith('local_speech_transcription_adapter.dart') ||
-            file.path.endsWith('whole_turn_transcription_adapter.dart')) {
+        if (file.path.endsWith('whole_turn_transcription_adapter.dart')) {
           continue;
         }
         expect(
@@ -305,8 +303,6 @@ void main() {
     test('el puente nativo de voz no usa la red', () {
       const dir = 'android/app/src/main/kotlin/com/comunidad/agro/agroquimicos';
       for (final name in const [
-        '$dir/VoiceSpeechBridge.kt',
-        '$dir/VoiceSpeechEngine.kt',
         // Reconocimiento local (#165, #166): el audio no sale del proceso.
         '$dir/LocalVoiceBridge.kt',
         '$dir/LocalVoiceEngine.kt',
@@ -391,22 +387,22 @@ void main() {
       expect(ignore.contains('/android/app/src/main/jniLibs/'), isTrue);
     });
 
-    test('la dependencia de Vosk está fijada por versión y por SHA-256', () {
-      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
-      expect(gradle.contains('com.alphacephei:vosk-android:0.3.75"'), isTrue);
+    test('Whisper Small se verifica por SHA-256 al preparar los activos', () {
+      final script = File('tool/voice_local/fetch_voice_models.sh')
+          .readAsStringSync();
+      expect(script, contains('ggml-small-q5_1.bin'));
       expect(
-        gradle.contains(
-          'ab2f8b91ac8051561aa325546b35fed9a68b36b8121bac5c6fb927525c4adfad',
+        script,
+        contains(
+          'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb',
         ),
-        isTrue,
       );
-      expect(gradle.contains('dependsOn(verifyPinnedVoiceArtifacts)'), isTrue);
+      expect(script, contains('sha256sum'));
     });
 
     test('ningún modelo ni binario se referencia desde Dart', () {
       for (final file in voiceFiles()) {
         final source = read(file).toLowerCase();
-        expect(source.contains('whisper'), isFalse, reason: file.path);
         expect(source.contains('.bin'), isFalse, reason: file.path);
       }
     });

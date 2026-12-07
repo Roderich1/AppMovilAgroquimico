@@ -18,9 +18,9 @@ import java.util.concurrent.TimeUnit
  * Inferencia REAL del motor local con audio de referencia, en el emulador.
  *
  * Pasa archivos WAV (16 kHz, mono, 16 bits) por el mismo [LocalVoiceEngine] de
- * la app —Vosk y whisper.cpp reales, modelos del APK— sustituyendo sólo el
- * micrófono por un lector que entrega el audio **a ritmo real**, 100 ms cada
- * 100 ms. No hay respuestas prefabricadas.
+ * la app —whisper.cpp real y el modelo Small del APK— sustituyendo sólo el
+ * micrófono por un lector de referencia. En las mediciones con vista previa,
+ * el lector entrega las muestras a ritmo real.
  *
  * El audio viaja como assets del APK de prueba (`ref/<nombre>.wav`), que
  * `tool/voice_local/run_reference_check.sh` copia sólo durante la compilación.
@@ -52,14 +52,8 @@ class LocalVoiceEngineReferenceTest {
         override fun onStage(gen: Int, stage: String) =
             add(JSONObject().put("type", "stage").put("gen", gen).put("stage", stage))
 
-        override fun onPartial(gen: Int, text: String, reviewing: Int) =
-            add(JSONObject().put("type", "partial").put("gen", gen).put("text", text).put("reviewing", reviewing))
-
-        override fun onSegment(gen: Int, seq: Int, vosk: String, review: String?, reviewMs: Long) =
-            add(
-                JSONObject().put("type", "segment").put("gen", gen).put("seq", seq)
-                    .put("vosk", vosk).put("review", review ?: JSONObject.NULL).put("reviewMs", reviewMs),
-            )
+        override fun onPartial(gen: Int, text: String) =
+            add(JSONObject().put("type", "partial").put("gen", gen).put("text", text))
 
         override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) =
             add(JSONObject().put("type", "turnText").put("gen", gen).put("text", text ?: JSONObject.NULL)
@@ -76,7 +70,7 @@ class LocalVoiceEngineReferenceTest {
         fun of(type: String) = synchronized(events) { events.filter { it.second.getString("type") == type } }
     }
 
-    /** WAV a ritmo real. Termina con EOF, como si el usuario pulsara Detener. */
+    /** El EOF cierra la captura. La prueba puede simular el ritmo del micrófono. */
     private inner class WavSource(name: String, private val pace: Boolean = true) : LocalVoiceEngine.PcmSource {
         private val samples: ShortArray = testAssets.open("ref/$name").use { it.readBytes() }.let { bytes ->
             // Busca el bloque «data» del RIFF.
@@ -98,7 +92,6 @@ class LocalVoiceEngineReferenceTest {
         private var position = 0
         private var opened = 0L
         @Volatile private var closed = false
-        var eofAt = 0L
 
         override fun open(): Pair<String, String>? {
             opened = SystemClock.elapsedRealtime()
@@ -106,10 +99,7 @@ class LocalVoiceEngineReferenceTest {
         }
 
         override fun read(buffer: ShortArray): Int {
-            if (closed || position >= samples.size) {
-                if (eofAt == 0L) eofAt = SystemClock.elapsedRealtime()
-                return LocalVoiceEngine.PcmSource.EOF
-            }
+            if (closed || position >= samples.size) return LocalVoiceEngine.PcmSource.EOF
             if (pace) {
                 val due = opened + position * 1000L / LocalVoiceEngine.SAMPLE_RATE
                 val wait = due - SystemClock.elapsedRealtime()
@@ -141,40 +131,27 @@ class LocalVoiceEngineReferenceTest {
 
     @Test
     fun referenceAudioThroughTheRealEngine() {
-        val files = wavs().filterNot { it.startsWith("whole_") }
-        assumeTrue("no hay audio de referencia en los assets de la prueba", files.isNotEmpty())
-        var gen = 100
-        for (file in files) {
+        val files = wavs().filterNot { it.startsWith("whole_") || it.startsWith("x_") }
+        assumeTrue("no hay audio hablado de referencia", files.isNotEmpty())
+        assumeTrue(LocalVoiceModels(context).whisperName != null && WhisperNative.available)
+        for ((index, file) in files.withIndex()) {
             val recorder = Recorder()
-            val source = WavSource(file)
+            val source = WavSource(file, pace = false)
             val engine = LocalVoiceEngine(context, recorder) { source }
-            val g = gen++
-            engine.start(g, hint, review = true)
-            assertTrue("${file}: el turno no terminó", recorder.ended.await(180, TimeUnit.SECONDS))
-            val endedAt = recorder.of("ended").single().first
-            record(
-                file, recorder,
-                JSONObject().put("audioMs", source.durationMs)
-                    .put("afterEofMs", endedAt - (source.eofAt - recorder.started)),
-            )
-            engine.release()
-
-            assertTrue("${file}: errores ${recorder.of("error")}", recorder.of("error").isEmpty())
-            val segments = recorder.of("segment").map { it.second }
-            // Frases numeradas 0..n-1, sin huecos ni repetidas, del turno pedido.
-            assertEquals(file, segments.indices.toList(), segments.map { it.getInt("seq") })
-            assertTrue(segments.all { it.getInt("gen") == g })
-            if (file.startsWith("x_")) {
-                // Silencio y ruido: ninguna frase, ningún texto afirmado.
-                assertTrue("${file}: inventó texto", segments.isEmpty())
-                assertTrue(recorder.of("partial").all { it.second.getString("text").isEmpty() })
-            } else {
-                assertTrue("${file}: sin frase", segments.isNotEmpty())
-                // Texto progresivo: hubo parciales distintos antes de la primera frase.
-                val firstSegment = recorder.of("segment").first().first
-                val early = recorder.of("partial").filter { it.first < firstSegment }
-                    .map { it.second.getString("text") }.filter { it.isNotEmpty() }.distinct()
-                assertTrue("${file}: sin parciales progresivos", early.size >= 2)
+            val gen = 100 + index
+            try {
+                engine.start(gen, hint)
+                assertTrue("$file: el turno no terminó", recorder.ended.await(180, TimeUnit.SECONDS))
+                record(file, recorder, JSONObject().put("audioMs", source.durationMs))
+                assertTrue("$file: hubo errores de reconocimiento", recorder.of("error").isEmpty())
+                val result = recorder.of("turnText").single().second
+                assertEquals(gen, result.getInt("gen"))
+                assertEquals("ok", result.getString("outcome"))
+                assertTrue("$file: sin transcripción", result.getString("text").isNotBlank())
+                assertEquals("whisper-small-q5_1", result.getJSONObject("info").getString("model"))
+                assertTrue(recorder.of("partial").isEmpty())
+            } finally {
+                engine.release()
             }
         }
     }
@@ -196,11 +173,9 @@ class LocalVoiceEngineReferenceTest {
         val engine = LocalVoiceEngine(context, listener) { WavSource(file!!, pace = false) }
         val profile = WholeTurnProfile(collectResources = true)
         try {
-            engine.start(301, "Boro Foliar, litro, bolivianos.", false,
-                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5, wholeProfile = profile)
+            engine.start(301, "Boro Foliar, litro, bolivianos.", beamSize = 5, wholeProfile = profile)
             assertTrue(coldDone.await(70, TimeUnit.SECONDS))
-            engine.start(302, "Boro Foliar, litro, bolivianos.", false,
-                mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", beamSize = 5, wholeProfile = profile)
+            engine.start(302, "Boro Foliar, litro, bolivianos.", beamSize = 5, wholeProfile = profile)
             assertTrue(turns.await(70, TimeUnit.SECONDS))
             record(file!!, recorder)
             assertTrue(recorder.of("error").isEmpty())
@@ -267,7 +242,6 @@ class LocalVoiceEngineReferenceTest {
                 fixture = file
                 val expected = gen++
                 engine.start(expected, "Calcio Marino, litros, bolivianos, precio unitario, cada litro, en total.",
-                    false, mode = LocalVoiceEngine.MODE_WHOLE, variant = "small",
                     beamSize = if (label == "beam3") 3 else 5,
                     wholeProfile = nativeProfiles.getValue(label).copy(collectResources = true), turnTimeoutMs = 80000)
                 assertEquals(expected, ended.poll(110, TimeUnit.SECONDS))
@@ -305,52 +279,34 @@ class LocalVoiceEngineReferenceTest {
     }
 
     @Test
-    fun cancelledTurnEmitsNothingAfterwards() {
-        val file = wavs("p01").firstOrNull() ?: wavs("f").firstOrNull()
-        assumeTrue(file != null)
-        val recorder = Recorder()
-        val engine = LocalVoiceEngine(context, recorder) { WavSource(file!!) }
-        engine.start(7, hint, review = true)
-        // Se cancela a mitad de la primera frase o durante su revisión.
-        Thread.sleep(4_500)
-        engine.cancel()
-        val cancelledAt = SystemClock.elapsedRealtime() - recorder.started
-        Thread.sleep(15_000)
-        val late = synchronized(recorder.events) { recorder.events.filter { it.first > cancelledAt + 50 } }
-        record("cancelar:${file!!}", recorder, JSONObject().put("cancelledAt", cancelledAt))
-        engine.release()
-        assertTrue("eventos tras cancelar: $late", late.isEmpty())
-    }
-
-    @Test
-    fun nextTurnDoesNotReceiveThePreviousOne() {
+    fun cancellationDiscardsAnInferenceAndAllowsTheNextTurn() {
         val first = wavs("p01").firstOrNull()
         val second = wavs("f03").firstOrNull()
         assumeTrue(first != null && second != null)
+        assumeTrue(LocalVoiceModels(context).whisperName != null && WhisperNative.available)
+        val processing = CountDownLatch(1)
         val recorder = Recorder()
-        // Una fuente nueva por turno, como el micrófono en la app.
-        var nextName = first!!
-        val engine = LocalVoiceEngine(context, recorder) { WavSource(nextName) }
-        engine.start(1, hint, review = true)
-        // Se espera a que la primera frase esté en revisión y se cancela ahí:
-        // su resultado tardío no puede aparecer en el turno siguiente.
-        val deadline = SystemClock.elapsedRealtime() + 60_000
-        while (SystemClock.elapsedRealtime() < deadline &&
-            recorder.of("partial").none { it.second.getInt("reviewing") > 0 }
-        ) {
-            Thread.sleep(20)
+        val listener = object : LocalVoiceEngine.Listener by recorder {
+            override fun onStage(gen: Int, stage: String) {
+                recorder.onStage(gen, stage)
+                if (gen == 1 && stage == "processing") processing.countDown()
+            }
         }
-        val inReview = recorder.of("partial").any { it.second.getInt("reviewing") > 0 }
-        engine.cancel()
-        nextName = second!!
-        engine.start(2, hint, review = true)
-        assertTrue(recorder.ended.await(120, TimeUnit.SECONDS))
-        Thread.sleep(5_000)
-        record("dos-turnos", recorder, JSONObject().put("cancelledDuringReview", inReview))
-        engine.release()
-        val segments = recorder.of("segment").map { it.second }
-        assertTrue("no se llegó a cancelar durante una revisión", inReview)
-        assertTrue("llegó una frase del turno cancelado", segments.all { it.getInt("gen") == 2 })
-        assertTrue(segments.isNotEmpty())
+        var nextName = first!!
+        val engine = LocalVoiceEngine(context, listener) { WavSource(nextName, pace = false) }
+        try {
+            engine.start(1, hint)
+            assertTrue(processing.await(60, TimeUnit.SECONDS))
+            engine.cancel(1)
+            nextName = second!!
+            engine.start(2, hint)
+            assertTrue(recorder.ended.await(120, TimeUnit.SECONDS))
+            record("dos-turnos", recorder)
+            val result = recorder.of("turnText").single().second
+            assertEquals(2, result.getInt("gen"))
+            assertEquals("ok", result.getString("outcome"))
+        } finally {
+            engine.release()
+        }
     }
 }

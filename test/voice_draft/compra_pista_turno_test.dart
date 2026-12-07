@@ -1,5 +1,4 @@
 import 'package:agroquimicos/presentation/voice/voice_draft_widgets.dart';
-import 'package:agroquimicos/voice/port/local_speech_transcription_adapter.dart';
 import 'package:agroquimicos/voice/port/whole_turn_transcription_adapter.dart';
 import 'package:agroquimicos/voice_draft/catalog/voice_catalog.dart';
 import 'package:agroquimicos/voice_draft/text/units.dart';
@@ -21,7 +20,7 @@ void main() {
 
   test('las pistas críticas preceden al catálogo del POCO', () {
     expect(
-      LocalSpeechTranscriptionAdapter.hintText(
+      WholeTurnTranscriptionAdapter.hintText(
         voicePurchaseTurnHints(poco),
         maxChars: WholeTurnTranscriptionAdapter.maxHintChars,
       ),
@@ -41,7 +40,7 @@ void main() {
           ),
       ],
     );
-    final hint = LocalSpeechTranscriptionAdapter.hintText(
+    final hint = WholeTurnTranscriptionAdapter.hintText(
       voicePurchaseTurnHints(long),
       maxChars: WholeTurnTranscriptionAdapter.maxHintChars,
     );

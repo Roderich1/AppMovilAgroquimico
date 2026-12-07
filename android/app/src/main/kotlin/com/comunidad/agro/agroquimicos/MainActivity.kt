@@ -14,9 +14,6 @@ import io.flutter.plugin.common.MethodChannel
  */
 class MainActivity : FlutterActivity() {
 
-    private var voice: VoiceSpeechBridge? = null
-
-    /** Reconocimiento dentro de la app (Vosk y segunda pasada local). */
     private var localVoice: LocalVoiceBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -32,11 +29,6 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        voice = VoiceSpeechBridge(
-            this,
-            flutterEngine.dartExecutor.binaryMessenger,
-            VoiceSpeechEngine(applicationContext),
-        )
         localVoice = LocalVoiceBridge(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
@@ -44,14 +36,11 @@ class MainActivity : FlutterActivity() {
         // Perder el foco suelta el microfono, SIEMPRE. Es `EVO-009-REQ-005`, y
         // se cumple tambien del lado nativo: si el proceso se congela, Dart
         // podria no llegar a pedirlo y el reconocedor quedaria escuchando.
-        voice?.onHostPaused()
         localVoice?.onHostPaused()
         super.onPause()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        voice?.detach()
-        voice = null
         localVoice?.detach()
         localVoice = null
         super.cleanUpFlutterEngine(flutterEngine)
@@ -63,11 +52,6 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == VoiceSpeechBridge.MIC_REQUEST) {
-            val granted = grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED
-            voice?.onPermissionResult(granted)
-        }
         if (requestCode == LocalVoiceBridge.MIC_REQUEST) {
             val granted = grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED

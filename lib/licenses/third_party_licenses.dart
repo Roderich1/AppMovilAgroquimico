@@ -4,15 +4,14 @@ import 'package:flutter/services.dart';
 
 /// Avisos de licencia de lo que la APK con voz local distribuye y que el aviso
 /// de Flutter (`NOTICES`, paquetes Dart y motor) no cubre: los binarios de
-/// Vosk, JNA, whisper.cpp y ggml, y los modelos de voz. Además, el código Java
+/// whisper.cpp y ggml, y los modelos de voz. Además, el código Java
 /// que el plugin `integration_test` (dependencia de desarrollo) mete en las
 /// compilaciones que no son release, como la *profile* de «AC F09».
 ///
 /// Los textos están en `assets/licenses/`, copiados byte a byte de su fuente
 /// oficial; `assets/licenses/README.md` dice de dónde sale cada uno (URL,
 /// versión o commit y SHA-256). Aquí no se escribe ningún texto legal: sólo
-/// una nota por componente que dice qué archivo de la APK cubre y, en JNA,
-/// qué licencia de las dos se aplica.
+/// una nota por componente que dice qué archivo de la APK cubre y su licencia.
 @immutable
 class ThirdPartyNotice {
   const ThirdPartyNotice({
@@ -45,72 +44,9 @@ const _itNote =
 
 const thirdPartyNotices = <ThirdPartyNotice>[
   ThirdPartyNotice(
-    package: 'Vosk (vosk-android 0.3.75)',
-    note:
-        'Motor de reconocimiento de voz principal: libvosk.so y sus clases '
-        'Java, del paquete com.alphacephei:vosk-android:0.3.75 (Alpha Cephei). '
-        'Licencia Apache 2.0. libvosk.so incluye Kaldi, OpenFST, OpenBLAS, '
-        'CLAPACK y libf2c, con sus avisos a continuación.',
-    assets: ['assets/licenses/vosk/COPYING'],
-  ),
-  ThirdPartyNotice(
-    package: 'Kaldi (incluido en Vosk)',
-    note:
-        'Reconocedor de voz compilado dentro de libvosk.so, desde la rama '
-        'vosk-android de https://github.com/alphacep/kaldi. Licencia Apache '
-        '2.0.',
-    assets: ['assets/licenses/vosk/kaldi/COPYING'],
-  ),
-  ThirdPartyNotice(
-    package: 'OpenFST (incluido en Vosk)',
-    note:
-        'Biblioteca de transductores de estados finitos compilada dentro de '
-        'libvosk.so (OpenFST 1.8.0, copia de Alpha Cephei en '
-        'https://github.com/alphacep/openfst). Licencia Apache 2.0.',
-    assets: ['assets/licenses/vosk/openfst/COPYING'],
-  ),
-  ThirdPartyNotice(
-    package: 'OpenBLAS 0.3.20 (incluido en Vosk)',
-    note:
-        'Rutinas de álgebra lineal (sólo CBLAS) compiladas dentro de '
-        'libvosk.so, desde la etiqueta v0.3.20 de '
-        'https://github.com/OpenMathLib/OpenBLAS. Se muestran su licencia y el '
-        'aviso de GotoBLAS2, del que deriva.',
-    assets: [
-      'assets/licenses/vosk/openblas/LICENSE',
-      'assets/licenses/vosk/openblas/GotoBLAS_00License.txt',
-    ],
-  ),
-  ThirdPartyNotice(
-    package: 'CLAPACK 3.2.1 y libf2c (incluidos en Vosk)',
-    note:
-        'LAPACK traducido a C y su biblioteca de soporte libf2c, compilados '
-        'dentro de libvosk.so desde la rama v3.2.1 de '
-        'https://github.com/alphacep/clapack. Se muestran el aviso de CLAPACK '
-        'y el de libf2c.',
-    assets: [
-      'assets/licenses/vosk/clapack/COPYING',
-      'assets/licenses/vosk/clapack/libf2c/Notice',
-    ],
-  ),
-  ThirdPartyNotice(
-    package: 'JNA (Java Native Access 5.18.1)',
-    note:
-        'libjnidispatch.so y sus clases Java, del paquete '
-        'net.java.dev.jna:jna:5.18.1, que Vosk usa. JNA se ofrece bajo dos '
-        'licencias a elección: Apache 2.0 o LGPL 2.1 o posterior. Agrocuentas '
-        'la usa bajo Apache 2.0. libjnidispatch.so incluye libffi, cuyo aviso '
-        'va al final.',
-    assets: [
-      'assets/licenses/jna/LICENSE',
-      'assets/licenses/jna/AL2.0',
-      'assets/licenses/jna/libffi/LICENSE',
-    ],
-  ),
-  ThirdPartyNotice(
     package: 'whisper.cpp',
     note:
-        'Segunda pasada del reconocimiento: libagro_whisper.so, compilada desde '
+        'Reconocimiento local: libagro_whisper.so, compilada desde '
         'whisper.cpp, commit 52a939a2a762224e255d366c1182b2af4dd1a032, con un '
         'puente JNI de Agrocuentas derivado de su ejemplo para Android. '
         'Licencia MIT.',
@@ -119,35 +55,25 @@ const thirdPartyNotices = <ThirdPartyNotice>[
   ThirdPartyNotice(
     package: 'ggml',
     note:
-        'libggml.so, libggml-base.so y libggml-cpu.so, compiladas desde la '
+        'Bibliotecas de ggml compiladas desde la '
         'copia de ggml incluida en whisper.cpp, commit 52a939a (sincronizada '
         'con ggml, commit e91ded1). Licencia MIT.',
     assets: ['assets/licenses/ggml/LICENSE'],
-  ),
-  ThirdPartyNotice(
-    package: 'Modelo de voz Vosk vosk-model-small-es-0.42',
-    note:
-        'Modelo de español de Alpha Cephei, dentro de la APK. Su archivo no '
-        'trae texto de licencia: se muestra su README tal como viene, y el '
-        'texto de la licencia Apache 2.0, que es la que le asigna la lista '
-        'oficial de modelos de Vosk (https://alphacephei.com/vosk/models).',
-    assets: ['assets/licenses/vosk_model_small_es_0_42/README', _apache2],
   ),
   ThirdPartyNotice(
     package: 'Modelo de voz Whisper (OpenAI), formato ggml',
     note:
         'Pesos del modelo Whisper de OpenAI, licencia MIT, convertidos a '
         'formato ggml y publicados en https://huggingface.co/ggerganov/'
-        'whisper.cpp (licencia MIT). La APK lleva la variante base '
-        '(ggml-base-q5_1.bin); una compilación con la opción small lleva '
-        'ggml-small-q5_1.bin, con la misma licencia.',
+        'whisper.cpp (licencia MIT). Modelo multilingüe Small q5_1 '
+        '(ggml-small-q5_1.bin).',
     assets: ['assets/licenses/whisper_model/LICENSE'],
   ),
   ThirdPartyNotice(
-    package: 'Silero VAD (detección de voz experimental)',
+    package: 'Silero VAD (detección de voz)',
     note:
         'Pesos Silero v6.2.0 convertidos a ggml por ggml-org. '
-        'Se incluyen en la APK de evaluación para delimitar el habla.',
+        'Delimita el habla en modo local.',
     assets: ['assets/licenses/silero_vad/LICENSE'],
   ),
   ThirdPartyNotice(

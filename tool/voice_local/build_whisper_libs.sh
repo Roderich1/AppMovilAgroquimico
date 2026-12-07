@@ -5,7 +5,7 @@
 #   AGRO_VOICE_VULKAN=1 bash tool/voice_local/build_whisper_libs.sh arm64-v8a
 #
 # Deja las `.so` en `android/app/src/main/jniLibs/<abi>/` (ignorado por git).
-# whisper.cpp se obtiene en el commit FIJADO del banco híbrido
+# whisper.cpp se obtiene del commit fijado
 # (52a939a2a762224e255d366c1182b2af4dd1a032) y el tar se verifica por SHA-256.
 #
 # x86_64 es sólo para el emulador: se compila con AVX2/FMA/F16C porque, sin

@@ -60,10 +60,6 @@ void main() {
             (ref) =>
                 () => port,
           ),
-          wholeTurnPortFactoryProvider.overrideWith(
-            (ref) =>
-                () => port,
-          ),
         ],
       ],
     );

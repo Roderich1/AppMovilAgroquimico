@@ -43,12 +43,6 @@ import 'voice_session_state.dart';
 /// disponible en cuanto el usuario edita: deshacer entonces borraría su propia
 /// corrección.
 ///
-/// ## Desacuerdo numérico entre motores
-///
-/// Un segmento con [TranscriptionSegment.numericDisagreement] se suma al texto
-/// como cualquier otro —es una sola transcripción— y, en la misma
-/// actualización, sube [VoiceSessionSnapshot.numericDisagreements]. La sesión
-/// no sabe qué cifras eran ni a qué campo van: eso lo decide quien interpreta.
 class VoiceSessionController extends ChangeNotifier {
   VoiceSessionController({
     required SpeechTranscriptionPort port,
@@ -149,15 +143,9 @@ class VoiceSessionController extends ChangeNotifier {
     _hints = List.unmodifiable(hints);
   }
 
-  /// Activa o desactiva la segunda pasada local para los siguientes turnos.
   /// Identificador del motor del puerto, para que la interfaz nombre el botón
   /// y los estados (por frases o turno entero). Nada más depende de él.
   String get engineId => _port.engineId;
-
-  void setReviewEnabled(bool enabled) {
-    if (_disposed || enabled == _snapshot.reviewEnabled) return;
-    _update(_snapshot.copyWith(reviewEnabled: enabled));
-  }
 
   // ------------------------------------------------------------------ acciones
 
@@ -301,9 +289,6 @@ class VoiceSessionController extends ChangeNotifier {
         localeInUse: _snapshot.routeFallbackUsed ? null : _snapshot.localeInUse,
         offline: _snapshot.offline,
         availability: _snapshot.availability,
-        reviewEnabled: _snapshot.reviewEnabled,
-        // `numericDisagreements` vuelve a cero: es contenido de la sesión
-        // descartada, como su texto, y no pasa a la siguiente.
       ),
     );
   }
@@ -534,7 +519,6 @@ class VoiceSessionController extends ChangeNotifier {
         route: _snapshot.route,
         hints: _hints,
         priorityHints: _priorityHints,
-        review: _snapshot.reviewEnabled,
       ),
     );
   }
@@ -566,33 +550,19 @@ class VoiceSessionController extends ChangeNotifier {
         // Lo que el motor está usando de verdad, que puede no ser lo pedido.
         _update(_snapshot.copyWith(observedRoute: route));
 
-      case TranscriptionPartial(:final text, :final reviewing):
+      case TranscriptionPartial(:final text):
         if (!_snapshot.status.microphoneMayBeOpen) return;
         _noteOfflineEvidence(text);
-        _update(_snapshot.copyWith(partialText: text, reviewing: reviewing));
+        _update(_snapshot.copyWith(partialText: text));
 
-      case TranscriptionSegment(
-        :final text,
-        :final sequence,
-        :final numericDisagreement,
-        :final reviewConflictFields,
-        :final reviewSingleFields,
-        :final turn,
-      ):
+      case TranscriptionSegment(:final text, :final sequence, :final turn):
         // Después del cierre del turno, un resultado es tardío y no entra
         // (#119). Los adaptadores ya los descartan por número de turno; esto
         // cubre a cualquier motor. Se decide por el cierre ya procesado, no
         // por el estado visible: los eventos llegan en orden pero después de
         // que la sesión cambie de estado.
         if (!_turnActive) return;
-        _appendSegment(
-          text,
-          sequence,
-          numericDisagreement,
-          conflict: reviewConflictFields,
-          single: reviewSingleFields,
-          turn: turn,
-        );
+        _appendSegment(text, sequence, turn: turn);
 
       case TranscriptionFailed(:final code, :final detail):
         _pendingErrorCode = code;
@@ -632,14 +602,7 @@ class VoiceSessionController extends ChangeNotifier {
     );
   }
 
-  void _appendSegment(
-    String text,
-    int? sequence,
-    bool numericDisagreement, {
-    Set<String> conflict = const {},
-    Set<String> single = const {},
-    int? turn,
-  }) {
+  void _appendSegment(String text, int? sequence, {int? turn}) {
     if (sequence != null) {
       // Motor con varias frases por turno: cada número entra una sola vez.
       if (!_turnSequences.add(sequence)) return;
@@ -659,12 +622,6 @@ class VoiceSessionController extends ChangeNotifier {
 
     final base = _snapshot.committedText.trimRight();
     _undoText = _snapshot.committedText;
-    if (numericDisagreement) {
-      // Sólo el código: ni el texto ni qué cifras discreparon.
-      AppLog.info('voz: segmento con desacuerdo numérico entre motores');
-    }
-    // Texto y contador en la MISMA actualización: quien toma el texto nuevo
-    // ve a la vez si trae cifras por revisar.
     _update(
       _snapshot.copyWith(
         committedText: base.isEmpty ? trimmed : '$base $trimmed',
@@ -672,11 +629,6 @@ class VoiceSessionController extends ChangeNotifier {
         segmentCount: _snapshot.segmentCount + 1,
         canUndoAutoAppend: true,
         clearDelivered: true,
-        numericDisagreements: numericDisagreement
-            ? _snapshot.numericDisagreements + 1
-            : null,
-        reviewConflictFields: numericDisagreement ? conflict : null,
-        reviewSingleFields: numericDisagreement ? single : null,
         lastSegmentTurn: turn,
         lastSegmentSeq: sequence,
       ),
@@ -708,9 +660,7 @@ class VoiceSessionController extends ChangeNotifier {
     _pendingErrorCode = null;
     _pendingErrorDetail = null;
 
-    _update(
-      _snapshot.copyWith(partialText: '', reviewing: 0, lastEndReason: reason),
-    );
+    _update(_snapshot.copyWith(partialText: '', lastEndReason: reason));
 
     // Descartar y segundo plano fijan su propio estado; el cierre que provocan
     // no debe reabrir nada ni pisarlo.

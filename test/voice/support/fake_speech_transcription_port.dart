@@ -24,23 +24,13 @@ final class FakeTurn {
     this.acceptsRoute,
     this.reportsRoute,
     this.unresponsive = false,
-    this.numericDisagreement = false,
     this.turnId,
     this.seq,
-    this.reviewSingleFields = const {},
   });
 
   /// Identidad de la frase (turno y número), como la del motor local.
   final int? turnId;
   final int? seq;
-
-  /// Campos que trajo un solo reconocedor (política B). Texto inyectado.
-  final Set<String> reviewSingleFields;
-
-  /// El segmento del turno sale marcado con desacuerdo numérico entre los dos
-  /// reconocedores ([TranscriptionSegment.numericDisagreement]). Es texto
-  /// inyectado: no hay reconocimiento real detrás.
-  final bool numericDisagreement;
 
   /// **Apertura sin respuesta** (#119): el motor acepta `start` y no emite
   /// nada más —ni camino, ni etapa, ni error—. Reproduce el F09-D1 del HONOR:
@@ -240,10 +230,8 @@ final class FakeSpeechTranscriptionPort implements SpeechTranscriptionPort {
           TranscriptionSegment(
             text,
             elapsed: Duration.zero,
-            numericDisagreement: turn.numericDisagreement,
             turn: turn.turnId,
             sequence: turn.seq,
-            reviewSingleFields: turn.reviewSingleFields,
           ),
         );
         _end(TranscriptionEndReason.stoppedByUser);
@@ -418,10 +406,8 @@ final class FakeSpeechTranscriptionPort implements SpeechTranscriptionPort {
       TranscriptionSegment(
         turn.segment!,
         elapsed: Duration.zero,
-        numericDisagreement: turn.numericDisagreement,
         turn: turn.turnId,
         sequence: turn.seq,
-        reviewSingleFields: turn.reviewSingleFields,
       ),
     );
     _end(TranscriptionEndReason.segment);

@@ -12,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -177,8 +178,7 @@ class WholeTurnCaptureTest {
         }
         val listener = object : LocalVoiceEngine.Listener {
             override fun onStage(gen: Int, stage: String) {}
-            override fun onPartial(gen: Int, text: String, reviewing: Int) {}
-            override fun onSegment(gen: Int, seq: Int, vosk: String, review: String?, reviewMs: Long) {}
+            override fun onPartial(gen: Int, text: String) {}
             override fun onTurnText(gen: Int, text: String?, ms: Long, outcome: String, info: Map<String, Any?>) {
                 outputs.add(Triple(gen, text, outcome))
                 if (gen == 2) {
@@ -190,14 +190,15 @@ class WholeTurnCaptureTest {
             override fun onError(gen: Int, code: String, detail: String?) { failures.add("$gen $code $detail") }
         }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(LocalVoiceModels(context).whisperName != null && WhisperNative.available)
         var next: LocalVoiceEngine.PcmSource = first
         val engine = LocalVoiceEngine(context, listener) { next }
         try {
-            engine.start(1, null, false, mode = LocalVoiceEngine.MODE_WHOLE, variant = "small")
+            engine.start(1, null)
             assertTrue(first.started.await(5, TimeUnit.SECONDS))
             engine.cancel(1)
             next = silent
-            engine.start(2, null, false, mode = LocalVoiceEngine.MODE_WHOLE, variant = "small", turnMaxMs = 1000)
+            engine.start(2, null, turnMaxMs = 1000)
             first.readyToReturn.countDown()
             assertTrue(ended.await(60, TimeUnit.SECONDS))
             assertEquals(emptyList<String>(), failures.toList())

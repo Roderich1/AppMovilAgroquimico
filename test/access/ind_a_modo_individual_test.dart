@@ -83,10 +83,6 @@ void main() {
           (ref) =>
               () => port,
         ),
-        wholeTurnPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
       ],
     );
     expect(c.read(operationModeProvider), OperationMode.personal);

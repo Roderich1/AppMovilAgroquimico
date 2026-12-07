@@ -51,10 +51,6 @@ void main() {
           (ref) =>
               () => port,
         ),
-        wholeTurnPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
       ],
     );
     return (database: s.database, c: c);

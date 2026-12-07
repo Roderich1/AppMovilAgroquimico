@@ -15,7 +15,7 @@ import '../../../voice_evidence/voice_evidence.dart' show VoiceEvidenceOutcome;
 import '../../voice/voice_draft_widgets.dart' show voicePurchaseTurnHints;
 import '../../voice/voice_evidence_hook.dart';
 import '../../voice/voice_form_dictation.dart';
-import '../../voice/voice_purchase_port.dart';
+import '../../../voice/voice_providers.dart';
 import '../../voice/voice_turn_experiment.dart'
     show VoiceSingleTranscriberPanel;
 import '../../theme/agro_theme.dart';
@@ -84,7 +84,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
   void _openVoice() {
     _voice ??= VoiceFormDictation<VoicePurchaseDraft>(
       session: VoiceSessionController(
-        port: ref.read(purchaseSpeechPortFactoryProvider)(),
+        port: ref.read(speechPortFactoryProvider)(),
       ),
       target: _voiceTarget,
       measureTimings: voiceDiagnosticsActive,

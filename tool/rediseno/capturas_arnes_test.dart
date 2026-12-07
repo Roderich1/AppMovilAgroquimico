@@ -152,10 +152,6 @@ void main() {
           (ref) =>
               () => port,
         ),
-        wholeTurnPortFactoryProvider.overrideWith(
-          (ref) =>
-              () => port,
-        ),
       ],
     );
     c.read(routerProvider).push('/compras/nueva');

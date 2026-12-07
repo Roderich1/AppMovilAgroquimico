@@ -106,7 +106,6 @@ class _VoiceCaptureScreenState extends ConsumerState<VoiceCaptureScreen>
           _LocalePanel(snapshot: snapshot),
           const SizedBox(height: 12),
           _OfflinePanel(snapshot: snapshot),
-          _ReviewSwitch(session: _session),
           if (snapshot.routeFallbackOffered) ...[
             const SizedBox(height: 12),
             _RouteFallbackPanel(
@@ -247,7 +246,6 @@ class VoiceListeningPanel extends StatelessWidget {
         _LocalePanel(snapshot: snapshot),
         const SizedBox(height: 12),
         _OfflinePanel(snapshot: snapshot),
-        _ReviewSwitch(session: session),
         if (snapshot.routeFallbackOffered) ...[
           const SizedBox(height: 12),
           _RouteFallbackPanel(
@@ -503,7 +501,6 @@ class _LocalePanel extends StatelessWidget {
     if (snapshot.route == TranscriptionEngineRoute.embedded) {
       final availability = snapshot.availability;
       final model = availability?.engineVersion ?? '';
-      final review = availability?.reviewModel;
       return Column(
         key: const Key('voz-locale'),
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,11 +511,6 @@ class _LocalePanel extends StatelessWidget {
             key: const Key('voz-proveedor'),
           ),
           const Text('Idioma: español'),
-          if (review != null)
-            Text(
-              'Revisión de cada frase: $review',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
         ],
       );
     }
@@ -816,37 +808,6 @@ class _RouteFallbackPanel extends StatelessWidget {
   }
 }
 
-/// Segunda pasada local (#166): sólo aparece si el motor la tiene aquí.
-///
-/// Se cambia con el micrófono cerrado; vale para el siguiente dictado.
-class _ReviewSwitch extends StatelessWidget {
-  const _ReviewSwitch({required this.session});
-
-  final VoiceSessionController session;
-
-  @override
-  Widget build(BuildContext context) {
-    final snapshot = session.snapshot;
-    if (snapshot.availability?.reviewModel == null) {
-      return const SizedBox.shrink();
-    }
-    final idle =
-        !snapshot.status.microphoneMayBeOpen && !snapshot.status.isTransition;
-    return SwitchListTile(
-      key: const Key('voz-revision'),
-      contentPadding: EdgeInsets.zero,
-      value: snapshot.reviewEnabled,
-      onChanged: idle ? session.setReviewEnabled : null,
-      title: const Text('Revisar cada frase'),
-      subtitle: const Text(
-        'Un segundo modelo local vuelve a escuchar cada frase y corrige '
-        'nombres de productos y personas. Nunca cambia cantidades. Tarda unos '
-        'segundos más.',
-      ),
-    );
-  }
-}
-
 /// Texto provisional, siempre separado del texto de sesión.
 class _PartialPanel extends StatelessWidget {
   const _PartialPanel({required this.snapshot, this.wholeTurn = false});
@@ -881,7 +842,6 @@ class _PartialPanel extends StatelessWidget {
         ),
       );
     }
-    final reviewing = snapshot.reviewing;
     return Container(
       key: const Key('voz-parcial'),
       width: double.infinity,
@@ -894,10 +854,7 @@ class _PartialPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            reviewing > 0
-                ? 'Provisional · revisando '
-                      '${reviewing == 1 ? '1 frase' : '$reviewing frases'}…'
-                : 'Escuchando (todavía puede cambiar)',
+            'Escuchando (todavía puede cambiar)',
             key: const Key('voz-parcial-etiqueta'),
             style: Theme.of(context).textTheme.labelMedium,
           ),

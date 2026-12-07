@@ -67,7 +67,6 @@ void main() {
     await tester.tap(find.text('6 hilos').last);
     await tester.pumpAndSettle();
     expect(VoiceExperiment.instance.wholeTurnProfile.threads, 6);
-    expect(find.text('Whisper base'), findsNothing);
 
     await tester.tap(find.byKey(const Key('voz-experimento-opciones')));
     await tester.pumpAndSettle();
@@ -88,10 +87,10 @@ void main() {
   });
 
   test('describeTurnMetric nombra el resultado sin inventar aciertos', () {
-    const base = SingleTranscriberTurnMetric(
+    const metric = SingleTranscriberTurnMetric(
       turn: 1,
-      variant: 'base',
-      model: 'whisper-base-q5_1',
+      variant: 'small',
+      model: 'whisper-small-q5_1',
       outcome: 'aborted',
       hadText: false,
       audioMs: 30000,
@@ -101,7 +100,7 @@ void main() {
       inferenceMs: 45000,
       closedBy: 'maxDuration',
     );
-    final line = describeTurnMetric(base);
+    final line = describeTurnMetric(metric);
     expect(line, contains('tope agotado'));
     expect(line, contains('cortado a los 30 s'));
     expect(line, isNot(contains('correcto')));

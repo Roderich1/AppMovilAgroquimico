@@ -1,5 +1,5 @@
 /// Piezas comunes del dictado de compra, planificación y aplicación (#16):
-/// las pistas de vocabulario de cada motor, el texto cerrado nuevo de una
+/// las pistas de vocabulario de cada formulario, el texto cerrado nuevo de una
 /// sesión y los auxiliares de valores dichos. (Las pantallas de borrador por
 /// voz se retiraron en el formulario único, F09: la voz completa los
 /// formularios normales.)
@@ -11,60 +11,11 @@ import '../../voice_draft/catalog/voice_catalog.dart';
 import '../../voice_draft/text/units.dart';
 import '../../voice_draft/core/draft_field.dart';
 
-/// Lleva la cuenta del texto cerrado ya interpretado de una sesión de voz y
-/// entrega **sólo lo nuevo**. Lo provisional nunca pasa por aquí: sólo el
-/// texto que la sesión ya cerró (`committedText`).
-/// Nombres que pueden dictarse en este borrador, como pista de vocabulario
-/// para el reconocimiento local: productos, personas, proveedores, chacos y
-/// la campaña activa. Sólo nombres; sin cantidades ni importes.
-List<String> voiceVocabularyHints(VoiceCatalog catalog) {
-  final seen = <String>{};
-  return [
-    for (final entry in [
-      ...catalog.products,
-      ...catalog.people,
-      ...catalog.suppliers,
-      ...catalog.farms,
-      if (catalog.activeCampaign != null) catalog.activeCampaign!,
-    ])
-      if (seen.add(entry.name.trim().toLowerCase())) entry.name.trim(),
-  ];
-}
-
 /// Nombres pertinentes al dictado de superficie, producto y dosis.
 List<String> voiceProductAndFarmHints(VoiceCatalog catalog) => [
   for (final farm in catalog.farms) farm.name,
   for (final product in catalog.products) product.name,
 ];
-
-/// Términos del dominio para el experimento de contexto de Whisper (F09,
-/// 2026-11-09): monedas, unidades y vocabulario agrícola. Son los mismos para
-/// todos, no llevan cantidades, precios ni frases, y no son instrucciones.
-const voiceDomainTerms = <String>[
-  'bolivianos',
-  'dólares',
-  'litro',
-  'litros',
-  'kilo',
-  'kilos',
-  'hectárea',
-  'hectáreas',
-  'herbicida',
-  'fungicida',
-  'insecticida',
-  'proveedor',
-];
-
-/// Pista de dominio y catálogo: primero los términos del dominio (así no los
-/// corta el tope de longitud) y después los nombres del catálogo de **esta**
-/// cuenta, sin repetir. Se construye siempre igual a partir del catálogo.
-List<String> voiceDomainContextHints(VoiceCatalog catalog) {
-  final seen = <String>{};
-  return [
-    for (final term in [...voiceDomainTerms, ...voiceVocabularyHints(catalog)])
-      if (seen.add(term.trim().toLowerCase())) term.trim(),
-  ];
-}
 
 /// Pista del **turno entero** de la compra (F09, 2026-11-10): vocabulario
 /// breve y pertinente, en este orden:
