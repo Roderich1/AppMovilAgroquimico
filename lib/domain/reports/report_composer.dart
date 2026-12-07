@@ -13,6 +13,7 @@ import '../accounts/account_texts.dart';
 import '../campaigns/campaign_calendar.dart' show displayDay;
 import '../labels.dart';
 import '../read_models.dart';
+import '../quantity_units.dart';
 import 'report_table.dart';
 
 /// Los cinco reportes exportables.
@@ -109,12 +110,18 @@ class ReportComposer {
     final rows = <List<ReportCell>>[];
     for (final line in lines) {
       totalValue += line.availableValueBobMinor;
+      final unit = displayQuantityUnit(line.unit, [
+        line.availableBase,
+        line.committedBase,
+        line.projectedBase,
+      ]);
+      final decimals = unit.factor == 1 ? 0 : 3;
       rows.add([
         ReportText(line.productName),
-        ReportText(line.unit),
-        ReportQuantity(line.availableBase),
-        ReportQuantity(line.committedBase),
-        ReportQuantity(line.projectedBase),
+        ReportText(decimals == 0 ? unit.label : line.unit),
+        ReportQuantity(line.availableBase, decimals: decimals),
+        ReportQuantity(line.committedBase, decimals: decimals),
+        ReportQuantity(line.projectedBase, decimals: decimals),
         ReportMoney(line.availableValueBobMinor),
       ]);
     }
@@ -150,10 +157,12 @@ class ReportComposer {
     final rows = <List<ReportCell>>[];
     for (final line in lines) {
       totalCost += line.totalCostBobMinor;
+      final unit = displayQuantityUnit(line.unit, [line.quantityBase]);
+      final decimals = unit.factor == 1 ? 0 : 3;
       rows.add([
         ReportText(line.productName),
-        ReportQuantity(line.quantityBase),
-        ReportText(line.unit),
+        ReportQuantity(line.quantityBase, decimals: decimals),
+        ReportText(decimals == 0 ? unit.label : line.unit),
         ReportMoney(line.totalCostBobMinor),
       ]);
     }

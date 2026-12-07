@@ -2,6 +2,7 @@ import 'dart:io' show Directory;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../domain/catalogs/product_presentation.dart';
 import '../domain/accounts/account_ledger.dart'
     show AccountLedger, AccountStatement, AccountSummary;
 import '../domain/accounts/account_texts.dart' show AccountPaymentResult;
@@ -462,6 +463,31 @@ class AgroRepository implements AgroGateway {
 
   @override
   Future<List<Map<String, Object?>>> products() => _catalogs.products();
+
+  Future<Map<int, List<ProductPresentation>>> activePresentationsByProduct() =>
+      _catalogs.activePresentationsByProduct();
+
+  Future<List<ProductPresentation>> productPresentations(
+    int productId, {
+    bool includeInactive = false,
+  }) => _catalogs.productPresentations(
+    productId,
+    includeInactive: includeInactive,
+  );
+
+  Future<ProductPresentation> saveProductPresentation({
+    required int productId,
+    required PackageContent content,
+    bool isDefault = false,
+    bool isActive = true,
+    int? id,
+  }) => _catalogs.saveProductPresentation(
+    productId: productId,
+    content: content,
+    isDefault: isDefault,
+    isActive: isActive,
+    id: id,
+  );
   @override
   Future<List<Map<String, Object?>>> suppliers() => _catalogs.suppliers();
   @override

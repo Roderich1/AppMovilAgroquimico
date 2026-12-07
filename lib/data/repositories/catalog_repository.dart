@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show compute;
 
 import '../../domain/models.dart';
+import '../../domain/catalogs/product_presentation.dart';
+import '../../domain/sync/sync_types.dart' show BaseUnit;
 import '../../domain/access/operation_mode.dart';
 import '../../domain/access/person_roles.dart';
 import '../database/app_database.dart';
@@ -77,6 +79,100 @@ class CatalogRepository {
       'base_unit': unit == 'L' ? 'ML' : 'G',
     }),
   );
+
+  Future<Map<int, List<ProductPresentation>>>
+  activePresentationsByProduct() async {
+    final rows = await (await _session.db).rawQuery(
+      'SELECT pp.*, p.base_unit FROM product_presentations pp '
+      'JOIN products p ON p.id=pp.product_id WHERE pp.is_active=1 '
+      'ORDER BY pp.is_default DESC, pp.label, pp.id',
+    );
+    final presentations = <int, List<ProductPresentation>>{};
+    for (final row in rows) {
+      (presentations[row['product_id'] as int] ??= []).add(
+        ProductPresentation.fromRow(row, BaseUnit.fromCode(row['base_unit'])!),
+      );
+    }
+    return presentations;
+  }
+
+  Future<List<ProductPresentation>> productPresentations(
+    int productId, {
+    bool includeInactive = false,
+  }) async {
+    final rows = await (await _session.db).rawQuery(
+      'SELECT pp.*, p.base_unit FROM product_presentations pp '
+      'JOIN products p ON p.id=pp.product_id WHERE pp.product_id=? '
+      'AND (pp.is_active=1 OR ?=1) ORDER BY pp.is_default DESC, pp.label, pp.id',
+      [productId, includeInactive ? 1 : 0],
+    );
+    return [
+      for (final row in rows)
+        ProductPresentation.fromRow(row, BaseUnit.fromCode(row['base_unit'])!),
+    ];
+  }
+
+  Future<ProductPresentation> saveProductPresentation({
+    required int productId,
+    required PackageContent content,
+    bool isDefault = false,
+    bool isActive = true,
+    int? id,
+  }) => _session.write((txn, _) async {
+    final label = content.label.trim();
+    final products = await txn.query(
+      'products',
+      where: 'id=?',
+      whereArgs: [productId],
+    );
+    if (label.isEmpty ||
+        content.contentBase <= 0 ||
+        products.isEmpty ||
+        products.single['base_unit'] != content.family.code) {
+      throw BusinessRuleException(
+        'Indique el nombre y un contenido positivo en la unidad del producto.',
+      );
+    }
+    final useDefault = isDefault && isActive;
+    if (useDefault) {
+      await txn.update(
+        'product_presentations',
+        {'is_default': 0},
+        where: 'product_id=? AND is_default=1',
+        whereArgs: [productId],
+      );
+    }
+    final values = {
+      'label': label,
+      'content_base': content.contentBase,
+      'is_default': useDefault ? 1 : 0,
+      'is_active': isActive ? 1 : 0,
+    };
+    if (id == null) {
+      id = await txn.insert('product_presentations', {
+        ...values,
+        'product_id': productId,
+        'created_at': _session.date(DateTime.now()),
+      });
+    } else {
+      final changed = await txn.update(
+        'product_presentations',
+        values,
+        where: 'id=? AND product_id=?',
+        whereArgs: [id, productId],
+      );
+      if (changed != 1)
+        throw BusinessRuleException(
+          'La presentación no pertenece al producto.',
+        );
+    }
+    return ProductPresentation(
+      id: id!,
+      content: PackageContent(label, content.contentBase, content.family),
+      isDefault: useDefault,
+      isActive: isActive,
+    );
+  });
 
   Future<int> addSupplier({
     required String name,

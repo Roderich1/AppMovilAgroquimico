@@ -95,6 +95,61 @@ void main() {
   }
 
   testWidgets(
+    'compra conjunta guarda envases como unidades base y permite submúltiplos libres',
+    (tester) async {
+      final s = await pumpDetail(tester);
+      final payload = callJson();
+      final products = (payload['products'] as List)
+          .cast<Map<String, Object?>>()
+          .map(
+            (product) => <String, Object?>{
+              ...product,
+              if (product['product_ref'] == kiloRef) ...{
+                'packageLabel': 'Bolsa 40 kg',
+                'packageContentBase': 40000,
+              },
+            },
+          )
+          .toList();
+      await tester.runAsync(
+        () => seedCalls(s.store, memberA, [
+          {...payload, 'products': products},
+        ]),
+      );
+      s.c.read(jointPurchaseRevisionProvider.notifier).bump();
+      await settle(tester);
+      final cached = (await tester.runAsync(() => s.store.call(callId)))!;
+      expect(cached.products.last.packageLabel, 'Bolsa 40 kg');
+      expect(cached.products.last.packageContentBase, 40000);
+      await tester.tap(find.byKey(const Key('joint-participate')));
+      await settle(tester, rounds: 2);
+
+      for (var index = 0; index < 3; index++) {
+        await tester.tap(find.byTooltip('Añadir un envase'));
+        await tester.pump();
+      }
+      expect(find.text('Total: 120 KG'), findsOneWidget);
+      await tester.tap(find.byTooltip('Unidad de cantidad'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('mL'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('joint-quantity-$litreRef')),
+        '250',
+      );
+      await tester.tap(find.text('Continuar'));
+      await settle(tester, rounds: 2);
+
+      await tester.tap(find.text('Autorizo a Administración'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('joint-consent-confirm')));
+      await settle(tester);
+      final ops = (await tester.runAsync(() => s.store.ops(callId)))!;
+      expect(ops.single.lines, {litreRef: 250, kiloRef: 120000});
+    },
+  );
+
+  testWidgets(
     'detalle: datos, referencia de la necesidad declarada sin sumar y consentimiento obligatorio',
     (tester) async {
       final s = await pumpDetail(tester);

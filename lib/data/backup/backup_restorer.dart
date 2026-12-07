@@ -261,7 +261,10 @@ class BackupRestorer {
       ))
         row['name'],
     };
-    if (!backupRequiredTablesConst.every(tables.contains)) throw problem;
+    if (!backupRequiredTablesConst.every(tables.contains) ||
+        !await hasPresentationSchema(restored)) {
+      throw problem;
+    }
   }
 
   Future<RecoveryCheckFailure?> _checkRecoveredState(

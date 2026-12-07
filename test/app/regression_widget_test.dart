@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/purchase_form_driver.dart';
+import '../support/f04_mode_ui_harness.dart' show waitFor;
 
 void main() {
   sqfliteFfiInit();
@@ -89,6 +90,7 @@ void main() {
       ),
     );
     await settle(tester);
+    await waitFor(tester, find.byKey(const Key('purchase-line-0')));
     await openPurchaseLine(tester);
     // La cantidad de la línea es "Cantidad comprada"; las de las asignaciones
     // son "Cantidad" (UIBUG-038). Se apunta a la de la línea.

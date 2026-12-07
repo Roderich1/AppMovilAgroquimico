@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../domain/money.dart' show baseUnitsPerMajor, formatQuantity;
-import '../../../../domain/numeric_input.dart'
-    show formatForInput, parseBaseQuantity;
+import '../../../../domain/money.dart' show formatQuantity;
+import '../../../../domain/quantity_units.dart';
+import '../../../widgets/forms/quantity_unit_picker.dart';
+import '../../../../domain/numeric_input.dart' show parseBaseQuantity;
 import '../../../../domain/sync/joint_purchases/joint_purchase_call_view.dart';
 import '../../../../domain/sync/joint_purchases/joint_purchase_models.dart';
 import '../../../../services/app_log.dart';
@@ -488,16 +489,29 @@ class ParticipationQuantitiesDialog extends StatefulWidget {
 
 class _ParticipationQuantitiesDialogState
     extends State<ParticipationQuantitiesDialog> {
-  late final Map<String, TextEditingController> controllers = {
+  late final units = {
     for (final product in widget.call.products)
-      product.productRef: TextEditingController(
-        text: widget.initial[product.productRef] == null
-            ? ''
-            : formatForInput(
-                widget.initial[product.productRef]! / baseUnitsPerMajor,
-              ),
-      ),
+      product.productRef: QuantityUnit.major(product.unit),
   };
+  late final controllers = {
+    for (final product in widget.call.products)
+      product.productRef: TextEditingController(text: _initialText(product)),
+  };
+
+  String _initialText(JointPurchaseProduct product) {
+    final base = widget.initial[product.productRef];
+    if (base == null) return '';
+    final content = product.packageContentBase;
+    if (content == null) return units[product.productRef]!.input(base);
+    return base % content == 0 ? '${base ~/ content}' : '';
+  }
+
+  bool _needsNewCount(JointPurchaseProduct product) {
+    final previous = widget.initial[product.productRef];
+    final content = product.packageContentBase;
+    return previous != null && content != null && previous % content != 0;
+  }
+
   final Map<String, String?> errors = {};
   String? general;
 
@@ -514,8 +528,23 @@ class _ParticipationQuantitiesDialogState
     final nextErrors = <String, String?>{};
     for (final product in widget.call.products) {
       final text = controllers[product.productRef]!.text.trim();
-      if (text.isEmpty) continue;
-      final parsed = parseBaseQuantity(text);
+      final content = product.packageContentBase;
+      if (text.isEmpty && !_needsNewCount(product)) continue;
+      if (content != null) {
+        final count = text.isEmpty
+            ? null
+            : parseBaseQuantity(text, inBaseUnits: true).base;
+        if (count == 0) continue;
+        final total = packageQuantity(count, content);
+        if (total == null) {
+          nextErrors[product.productRef] =
+              'Indique un número entero de envases o escriba 0 para omitir.';
+        } else {
+          lines[product.productRef] = total;
+        }
+        continue;
+      }
+      final parsed = units[product.productRef]!.parse(text);
       if (!parsed.isValid) {
         nextErrors[product.productRef] = parsed.message;
       } else if (parsed.base! <= 0) {
@@ -557,6 +586,20 @@ class _ParticipationQuantitiesDialogState
               declared: widget.declared[product.productRef],
               controller: controllers[product.productRef]!,
               error: errors[product.productRef],
+              unit: units[product.productRef]!,
+              onUnit: (next) => setState(() {
+                convertQuantityInput(
+                  controllers[product.productRef]!,
+                  units[product.productRef]!,
+                  next,
+                );
+                units[product.productRef] = next;
+                errors.remove(product.productRef);
+                general = null;
+              }),
+              priorBase: _needsNewCount(product)
+                  ? widget.initial[product.productRef]
+                  : null,
               onChanged: () => setState(() {
                 errors.remove(product.productRef);
                 general = null;
@@ -604,9 +647,15 @@ class _QuantityRow extends StatelessWidget {
     required this.controller,
     required this.error,
     required this.onChanged,
+    required this.unit,
+    required this.onUnit,
+    this.priorBase,
   });
 
   final JointPurchaseProduct product;
+  final QuantityUnit unit;
+  final ValueChanged<QuantityUnit> onUnit;
+  final int? priorBase;
   final int? declared;
   final TextEditingController controller;
   final String? error;
@@ -626,8 +675,10 @@ class _QuantityRow extends StatelessWidget {
           ),
       ],
     );
+    final content = product.packageContentBase;
+    if (content != null) return _packageField(context, label, content);
     final field = Semantics(
-      label: '${product.name}, cantidad en ${product.unit}',
+      label: '${product.name}, cantidad en ${unit.label}',
       child: TextField(
         key: Key('joint-quantity-${product.productRef}'),
         controller: controller,
@@ -635,12 +686,7 @@ class _QuantityRow extends StatelessWidget {
         style: AgroText.input,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(
-          // La unidad siempre a la vista (`suffixText` sólo aparece al
-          // escribir).
-          suffixIcon: Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Text(product.unit, style: AgroText.value),
-          ),
+          suffixIcon: QuantityUnitPicker(unit: unit, onChanged: onUnit),
           suffixIconConstraints: const BoxConstraints(),
           errorText: error,
           errorMaxLines: 4,
@@ -673,6 +719,62 @@ class _QuantityRow extends StatelessWidget {
             children: [label, const SizedBox(height: 8), field],
           );
         },
+      ),
+    );
+  }
+
+  Widget _packageField(BuildContext context, Widget label, int content) {
+    final count = parseBaseQuantity(controller.text, inBaseUnits: true).base;
+    final total = packageQuantity(count, content) ?? 0;
+    void adjust(int delta) {
+      final next = (count ?? 0) + delta;
+      if (next < 0 || (next > 0 && packageQuantity(next, content) == null))
+        return;
+      controller.text = '$next';
+      onChanged();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          label,
+          if (priorBase != null)
+            Text(
+              'Pedido previo: ${formatQuantity(priorBase!, product.unit)}. '
+              'Elija la cantidad de envases para actualizarlo.',
+            ),
+          Text(product.packageLabel!),
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Quitar un envase',
+                onPressed: (count ?? 0) > 0 ? () => adjust(-1) : null,
+                icon: const Icon(Icons.remove),
+              ),
+              Expanded(
+                child: TextField(
+                  key: Key('joint-quantity-${product.productRef}'),
+                  controller: controller,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  decoration: InputDecoration(
+                    errorText: error,
+                    errorMaxLines: 3,
+                  ),
+                  onChanged: (_) => onChanged(),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Añadir un envase',
+                onPressed: () => adjust(1),
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          ),
+          Text('Total: ${formatQuantity(total, product.unit)}'),
+        ],
       ),
     );
   }

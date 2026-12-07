@@ -13,6 +13,7 @@ import 'migrations_v2_to_v11.dart';
 import 'migration_v22.dart';
 import 'migration_v23.dart';
 import 'migration_v24.dart';
+import 'migration_v25.dart';
 import 'schema_v20.dart';
 import 'database_replacement.dart';
 
@@ -174,6 +175,7 @@ class AppDatabase {
           localConfirmationAndNeedHistory: true,
         );
         await _addIdentificationClarificationColumns(db);
+        await addProductPresentations(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         await _upgradeSchema(db, oldVersion, newVersion);
@@ -205,6 +207,7 @@ class AppDatabase {
     if (oldVersion < 22) await allowAccountPasswordInAudit(db);
     if (oldVersion < 23) await upgradeNeedsValidityAndRounds(db);
     if (oldVersion < 24) await upgradeLocalConfirmationAndNeedHistory(db);
+    if (oldVersion < 25) await addProductPresentations(db);
   }
 
   Future<void> _addIdentificationClarificationColumns(Database db) async {

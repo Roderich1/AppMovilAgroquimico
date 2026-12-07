@@ -165,7 +165,7 @@ void main() {
   sqfliteFfiInit();
 
   group('aplicación revertida', () {
-    test('con el vínculo demostrado, lo anulado no cuenta: 0,5 L el 12/10 se '
+    test('con el vínculo demostrado, lo anulado no cuenta: 500 mL el 12/10 se '
         'aceptan y la base sólo gana las filas nuevas', () async {
       final h = await home('d03n-control');
       await reversedApplication(h);
@@ -205,7 +205,7 @@ void main() {
           requested: 500,
           message:
               'Bellator: el 12/10/2026 esa persona tenía 1 L; de eso quedan '
-              '0,4 L sin usar en operaciones posteriores; pidió 0,5 L. $_tail',
+              '400 mL sin usar en operaciones posteriores; pidió 500 mL. $_tail',
         ),
       );
       expect(await dumpTables(await h.db), before);
@@ -284,7 +284,7 @@ void main() {
             requested: 500,
             message:
                 'Bellator: el 12/10/2026 esa persona tenía 1 L; de eso quedan '
-                '0 L sin usar en operaciones posteriores; pidió 0,5 L. $_tail',
+                '0 L sin usar en operaciones posteriores; pidió 500 mL. $_tail',
           ),
         );
         expect(await dumpTables(await h.db), before);
@@ -355,7 +355,7 @@ void main() {
         requested: 100,
         message:
             'Bellator: el 18/10/2026 esa persona no tenía este producto; '
-            'pidió 0,1 L. $_tail',
+            'pidió 100 mL. $_tail',
       ),
     );
     expect(await dumpTables(await h.db), before);
@@ -366,8 +366,8 @@ void main() {
     expect(await h.balance(source), 0);
   });
 
-  test('pase de dos lotes revertido y 0,5 L usados hoy: el 16/10 el cupo es '
-      '0 + 0,5 L, sin duplicar', () async {
+  test('pase de dos lotes revertido y 500 mL usados hoy: el 16/10 el cupo es '
+      '0 + 500 mL, sin duplicar', () async {
     final h = await home('d03n-pase-dos-lotes');
     await h.buy(h.titular, 400, oct(10));
     await h.buy(h.titular, 600, oct(11));
@@ -397,7 +397,7 @@ void main() {
         requested: 1000,
         message:
             'Bellator: el 16/10/2026 esa persona tenía 1 L; de eso quedan '
-            '0,5 L sin usar en operaciones posteriores; pidió 1 L. $_tail',
+            '500 mL sin usar en operaciones posteriores; pidió 1 L. $_tail',
       ),
     );
     expect(await dumpTables(await h.db), before);
@@ -458,7 +458,7 @@ void main() {
           available: 400,
           requested: 1000,
           message:
-              'Bellator: el 18/10/2026 esa persona tenía 0,4 L; pidió 1 L. '
+              'Bellator: el 18/10/2026 esa persona tenía 400 mL; pidió 1 L. '
               '$_tail',
         ),
       );

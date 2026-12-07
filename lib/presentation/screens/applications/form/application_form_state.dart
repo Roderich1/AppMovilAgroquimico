@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/quantity_units.dart';
 import '../../../../domain/campaigns/campaign_calendar.dart';
 import '../../../../domain/money.dart';
 import '../../../../domain/access/operation_mode.dart';
@@ -31,6 +32,7 @@ class ApplicationLineData {
     required this.product,
     required this.quantityBase,
     this.doseText = '',
+    this.doseUnit,
     this.cost = 0,
     this.showDetail = false,
   });
@@ -40,6 +42,9 @@ class ApplicationLineData {
   final Map<String, Object?> product;
   final int quantityBase;
   final String doseText;
+  final QuantityUnit? doseUnit;
+  QuantityUnit get captureDoseUnit => doseUnit ?? QuantityUnit.major(unit);
+  int? get doseBase => captureDoseUnit.parse(doseText).base;
   final int cost;
 
   /// «Dosis y costo» abierto en la tarjeta (sólo presentación).
@@ -56,13 +61,19 @@ class ApplicationLineData {
     Map<String, Object?>? product,
     int? quantityBase,
     String? doseText,
+    QuantityUnit? doseUnit,
     int? cost,
     bool? showDetail,
   }) => ApplicationLineData(
     id: id,
     product: product ?? this.product,
     quantityBase: quantityBase ?? this.quantityBase,
-    doseText: doseText ?? this.doseText,
+    doseText: product != null && product['unit'] != this.product['unit']
+        ? ''
+        : doseText ?? this.doseText,
+    doseUnit: product != null && product['unit'] != this.product['unit']
+        ? null
+        : doseUnit ?? this.doseUnit,
     cost: cost ?? this.cost,
     showDetail: showDetail ?? this.showDetail,
   );
@@ -182,13 +193,14 @@ class ApplicationFormState {
   }
 
   int? theoretical(ApplicationLineData line) {
-    final dose = tryParseBase(line.doseText);
+    final dose = line.doseBase;
     if (dose == null) return null;
-    return divideRoundedHalfUp(areaM2 * dose, 10000);
+    return quantityForArea(dose, areaM2);
   }
 
-  String? doseError(ApplicationLineData line) =>
-      parseNumericInput(line.doseText).message;
+  String? doseError(ApplicationLineData line) => line.doseText.trim().isEmpty
+      ? null
+      : line.captureDoseUnit.parse(line.doseText).message;
 
   ApplicationFormState copyWith({
     Object? catalogs = _absent,
@@ -284,6 +296,10 @@ class ApplicationFormControllers {
 
   void syncInitial(ApplicationFormState state) {
     syncArea(state.areaText);
+    syncDoses(state);
+  }
+
+  void syncDoses(ApplicationFormState state) {
     for (final line in state.lines) {
       final ctrl = doseFor(line);
       if (ctrl.text != line.doseText) ctrl.text = line.doseText;

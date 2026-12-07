@@ -6,6 +6,9 @@ import '../../../../domain/campaigns/campaign_calendar.dart';
 import '../../../../domain/inventory/inventory_alerts.dart'
     show expiryPickerRange;
 import '../../../../domain/models.dart';
+import '../../../../domain/catalogs/product_presentation.dart';
+import '../../../widgets/forms/quantity_unit_picker.dart';
+import '../../catalogs/product_presentations_dialog.dart';
 import '../../../../domain/money.dart';
 import '../../../../domain/access/operation_mode.dart';
 import '../../../../domain/repository_types.dart'
@@ -98,6 +101,12 @@ class PurchaseLineSheet extends StatelessWidget {
     final product = state.productOf(line.productId);
     final unit = product?['unit']?.toString() ?? '';
     final hasProduct = unit.isNotEmpty;
+    final package = line.packageContent;
+    final priceLabel = package == null
+        ? (hasProduct ? 'Precio por $unit' : 'Precio por unidad')
+        : line.priceIsPackageTotal
+        ? 'Total de la línea'
+        : 'Precio por envase';
     final usd = line.currency == CurrencyCode.usd;
     final usedProductIds = {
       for (final other in state.lines)
@@ -118,9 +127,18 @@ class PurchaseLineSheet extends StatelessWidget {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       style: AgroText.input,
       decoration: InputDecoration(
-        labelText: 'Cantidad comprada',
+        labelText: package == null ? 'Cantidad comprada' : 'Número de envases',
         floatingLabelBehavior: FloatingLabelBehavior.always,
-        suffixText: unit.isEmpty ? null : unit,
+        suffixIcon: hasProduct && package == null
+            ? QuantityUnitPicker(
+                unit: line.captureUnit,
+                onChanged: (unit) {
+                  notifier.setLineUnit(line.id, unit);
+                  onEdited();
+                },
+              )
+            : null,
+        suffixIconConstraints: const BoxConstraints(),
         suffixStyle: suffixStyle,
         errorText: line.quantityError,
         errorMaxLines: 4,
@@ -136,7 +154,7 @@ class PurchaseLineSheet extends StatelessWidget {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       style: AgroText.input,
       decoration: InputDecoration(
-        labelText: hasProduct ? 'Precio por $unit' : 'Precio por unidad',
+        labelText: priceLabel,
         floatingLabelBehavior: FloatingLabelBehavior.always,
         suffixText: usd ? 'USD' : 'Bs',
         suffixStyle: suffixStyle,
@@ -202,6 +220,55 @@ class PurchaseLineSheet extends StatelessWidget {
         currentDisplay: product?['name']?.toString(),
         showMark: false,
       ),
+      if (hasProduct)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: PopupMenuButton<String>(
+            tooltip: 'Forma de captura',
+            onSelected: (option) async {
+              final productId = line.productId!;
+              if (option == 'free') {
+                notifier.setLinePackage(line.id, productId, null);
+                onEdited();
+              } else if (option == 'package') {
+                await _choosePresentation(context, product!, unit);
+              } else {
+                notifier.setPackagePriceKind(line.id, total: option == 'total');
+                onEdited();
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'free', child: Text('Cantidad libre')),
+              const PopupMenuItem(value: 'package', child: Text('Por envase')),
+              if (package != null) ...[
+                const PopupMenuItem(
+                  value: 'perPackage',
+                  child: Text('Precio por envase'),
+                ),
+                const PopupMenuItem(
+                  value: 'total',
+                  child: Text('Total de la línea'),
+                ),
+              ],
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      package?.label ?? 'Cantidad libre',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const Icon(Icons.expand_more, size: 20),
+                ],
+              ),
+            ),
+          ),
+        ),
       const SizedBox(height: 12),
       LayoutBuilder(
         builder: (context, constraints) {
@@ -211,7 +278,7 @@ class PurchaseLineSheet extends StatelessWidget {
                   .copyWith(fontSize: 12);
           final widest = [
             'Cantidad comprada',
-            hasProduct ? 'Precio por $unit' : 'Precio por unidad',
+            priceLabel,
           ].map((t) => measureText(context, t, floating)).fold(0.0, math.max);
           if (constraints.maxWidth >= 2 * (widest + 40) + 10) {
             return Row(
@@ -229,6 +296,15 @@ class PurchaseLineSheet extends StatelessWidget {
           );
         },
       ),
+      if (package != null && line.quantityBase > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            '${line.parsedQuantity.base} × ${package.label} = ${formatQuantity(line.quantityBase, unit)}'
+            '${line.subtotalBob > 0 ? ' · ${formatBob(line.unitBob)}/$unit' : ''}',
+            style: AgroText.detail,
+          ),
+        ),
       _lineMark('quantity'),
       _lineMark('price', currentDisplay: line.priceText),
       const SizedBox(height: 12),
@@ -353,6 +429,59 @@ class PurchaseLineSheet extends StatelessWidget {
         ),
       ),
     ];
+  }
+
+  Future<void> _choosePresentation(
+    BuildContext context,
+    Map<String, Object?> product,
+    String unit,
+  ) async {
+    final values =
+        product['presentations'] as List<ProductPresentation>? ?? const [];
+    final choice = await showDialog<int>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: const Text('Por envase'),
+        children: [
+          for (final value in values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, value.id),
+              child: Text(
+                '${value.content.label} · ${formatQuantity(value.content.contentBase, unit)}',
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog, 0),
+            child: const Text('Nueva presentación'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    final productId = product['id'] as int;
+    if (choice != 0) {
+      notifier.setLinePackage(
+        line.id,
+        productId,
+        values.firstWhere((value) => value.id == choice).content,
+      );
+      onEdited();
+      return;
+    }
+    final draft = await showPresentationEditor(context, unit: unit);
+    if (!context.mounted || draft == null) return;
+    try {
+      final saved = await notifier.createPresentation(
+        productId,
+        draft.content,
+        isDefault: draft.isDefault,
+      );
+      if (!context.mounted) return;
+      notifier.setLinePackage(line.id, productId, saved.content);
+      onEdited();
+    } catch (error) {
+      if (context.mounted) showError(context, error);
+    }
   }
 
   List<Widget> _recipientSection(String unit) {

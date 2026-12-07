@@ -1,3 +1,5 @@
+import 'catalogs/product_presentation.dart';
+
 enum PersonRole { admin, family, thirdParty }
 
 enum SettlementPolicy { byActualUsage, byPurchaseAllocation, manual }
@@ -29,6 +31,7 @@ class PurchaseItemDraft {
     this.expiryDay,
     this.lotNumber,
     this.allowRepeatedProduct = false,
+    this.package,
   });
 
   final int productId;
@@ -36,6 +39,7 @@ class PurchaseItemDraft {
   final CurrencyCode currency;
   final int originalUnitPriceMinor;
   final int? exchangeRateScaled;
+  final PurchasedPackage? package;
   final List<AllocationDraft> allocations;
 
   /// La persona eligió añadir una línea separada para este producto.

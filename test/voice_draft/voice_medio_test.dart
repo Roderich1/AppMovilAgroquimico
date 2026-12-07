@@ -171,7 +171,8 @@ void main() {
       '«kilo y medio por hectárea» sigue siendo una dosis, no lo aplicado',
       () {
         final d = apply('apliqué kilo y medio por hectárea de mancozeb');
-        expect(d.lines, isEmpty);
+        expect(d.lines.single.quantityBase, isNull);
+        expect(d.lines.single.doseBasePerHa, 1500);
       },
     );
   });

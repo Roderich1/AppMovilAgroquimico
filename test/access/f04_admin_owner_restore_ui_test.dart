@@ -49,8 +49,12 @@ class _WorkspacePaths extends PathProviderPlatform {
 void main() {
   sqfliteFfiInit();
 
-  Future<void> waitFor(WidgetTester tester, Finder finder) async {
-    for (var i = 0; i < 150; i++) {
+  Future<void> waitFor(
+    WidgetTester tester,
+    Finder finder, {
+    int attempts = 150,
+  }) async {
+    for (var i = 0; i < attempts; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
@@ -537,7 +541,11 @@ void main() {
           findsOneWidget,
         );
         await tester.tap(find.text('Restaurar'));
-        await waitFor(tester, find.textContaining('Respaldo restaurado'));
+        await waitFor(
+          tester,
+          find.textContaining('Respaldo restaurado'),
+          attempts: 500,
+        );
 
         expect(find.textContaining('Respaldo restaurado'), findsOneWidget);
         expect(

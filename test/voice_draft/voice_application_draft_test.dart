@@ -124,7 +124,8 @@ void main() {
       final d = interpret(
         'apliqué dos litros por hectárea de Bellator en el chaco Sur',
       );
-      expect(d.lines, isEmpty);
+      expect(d.lines.single.quantityBase, isNull);
+      expect(d.lines.single.doseBasePerHa, 2000);
     });
 
     test('nombrar otra vez el producto corrige sólo su cantidad', () {

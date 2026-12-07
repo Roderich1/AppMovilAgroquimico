@@ -18,6 +18,29 @@ const List<String> backupRequiredTablesConst = <String>[
   'account_transactions',
 ];
 
+Future<bool> hasPresentationSchema(Database database) async {
+  final presentations = await database.rawQuery(
+    'PRAGMA table_info(product_presentations)',
+  );
+  final items = await database.rawQuery('PRAGMA table_info(purchase_items)');
+  final productColumns = presentations.map((column) => column['name']).toSet();
+  final itemColumns = items.map((column) => column['name']).toSet();
+  return productColumns.containsAll({
+        'id',
+        'product_id',
+        'label',
+        'content_base',
+        'is_default',
+        'is_active',
+        'created_at',
+      }) &&
+      itemColumns.containsAll({
+        'package_label',
+        'package_count',
+        'package_content_base',
+      });
+}
+
 const String backupFileNamePrefix = 'agroquimicos_backup_';
 const String backupContainerExtensionConst = '.agrobackup';
 const String backupPartialSuffixConst = '.part';

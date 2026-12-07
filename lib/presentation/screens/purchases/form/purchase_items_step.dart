@@ -273,10 +273,18 @@ class _PurchaseLineCard extends StatelessWidget {
         fields.entries.any(
           (e) => v.markFor(SlotRef.line(line.id, e.key), e.value) != null,
         );
-    final amounts = [
-      if (line.quantityBase > 0) formatQuantity(line.quantityBase, unit),
-      if (line.priceMinor > 0) _priceText(line),
-    ].join(' × ');
+    final package = line.packageContent;
+    final amounts = package == null
+        ? [
+            if (line.quantityBase > 0) formatQuantity(line.quantityBase, unit),
+            if (line.priceMinor > 0) _priceText(line),
+          ].join(' × ')
+        : [
+            if (line.quantityBase > 0)
+              '${line.parsedQuantity.base} × ${package.label}',
+            if (line.priceMinor > 0)
+              '${_priceText(line)} ${line.priceIsPackageTotal ? 'en total' : 'por envase'}',
+          ].join(' · ');
     final status = purchaseAllocationStatus(line, state);
     final subtitle = [
       if (amounts.isNotEmpty) amounts,

@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart'
 import '../../../domain/campaigns/campaign_calendar.dart';
 import '../../../domain/models.dart';
 import '../../../domain/money.dart';
+import '../../../domain/quantity_units.dart';
 import 'application_plan_queries.dart';
 import '../campaigns/campaign_repository.dart';
 import '../repository_exceptions.dart';
@@ -69,10 +70,12 @@ class ApplicationPlanRepository {
         'notes': notes,
       });
       for (final item in items) {
-        final requiredBase = divideRoundedHalfUp(
-          areaM2 * item.doseBasePerHa,
-          10000,
-        );
+        final requiredBase = quantityForArea(item.doseBasePerHa, areaM2);
+        if (requiredBase == null) {
+          throw BusinessRuleException(
+            'La cantidad calculada supera el rango permitido.',
+          );
+        }
         await txn.insert('application_plan_items', {
           'plan_id': planId,
           'product_id': item.productId,

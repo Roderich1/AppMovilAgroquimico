@@ -372,8 +372,11 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen>
       _lastState = next;
       if (prev?.catalogs == null && next.catalogs != null) {
         _controllers.syncInitial(next);
-      } else if (prev?.areaSyncCounter != next.areaSyncCounter) {
-        _controllers.syncArea(next.areaText);
+      } else {
+        if (prev?.areaSyncCounter != next.areaSyncCounter) {
+          _controllers.syncArea(next.areaText);
+        }
+        _controllers.syncDoses(next);
       }
       _controllers.detachRemoved(next);
     });
@@ -470,6 +473,7 @@ class _ApplicationFormScreenState extends ConsumerState<ApplicationFormScreen>
                   onRemoveLine: _removeLine,
                   onToggleLineDetail: _notifier.toggleLineDetail,
                   onDoseChanged: _notifier.setLineDose,
+                  onDoseUnitChanged: _notifier.setLineDoseUnit,
                 ),
                 ApplicationStep.review => buildApplicationReviewStep(
                   context,

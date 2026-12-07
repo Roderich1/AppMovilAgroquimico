@@ -7,6 +7,7 @@ import '../../../domain/access/operation_mode.dart';
 import '../../../app/operation_mode_controller.dart';
 import '../campaigns/campaign_actions.dart';
 import 'catalog_dialogs.dart';
+import 'product_presentations_dialog.dart';
 import '../../theme/agro_theme.dart';
 import '../../widgets/agro_ui.dart';
 import '../../widgets/layout/common.dart';
@@ -380,6 +381,8 @@ class _CatalogsScreenState extends ConsumerState<CatalogsScreen>
                               ? _edit(row)
                               : value == 'photo'
                               ? _labelPhoto(row)
+                              : value == 'packages'
+                              ? showProductPresentations(context, row)
                               : _archive(row),
                           itemBuilder: (_) => tabs.index == 4
                               ? [
@@ -418,6 +421,11 @@ class _CatalogsScreenState extends ConsumerState<CatalogsScreen>
                                     const PopupMenuItem(
                                       value: 'photo',
                                       child: Text('Foto de la etiqueta'),
+                                    ),
+                                  if (tabs.index == 2)
+                                    const PopupMenuItem(
+                                      value: 'packages',
+                                      child: Text('Presentaciones'),
                                     ),
                                   const PopupMenuItem(
                                     value: 'archive',

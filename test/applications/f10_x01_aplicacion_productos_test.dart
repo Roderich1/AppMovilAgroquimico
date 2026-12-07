@@ -167,7 +167,7 @@ void main() {
     await addProduct(tester, 'Glifosato', '0,5');
     expect(find.text('Productos (1)'), findsOneWidget);
     expect(cards(), findsOneWidget);
-    expect(find.text('0,5 L'), findsOneWidget);
+    expect(find.text('500 mL'), findsOneWidget);
     expect(find.text('Editar'), findsOneWidget);
     expect(find.byTooltip('Quitar Glifosato'), findsOneWidget);
     // No queda nada que agregar: el botón se desactiva, no agrega solo.
@@ -237,8 +237,8 @@ void main() {
     await choose(tester, 'Producto', 'Glifosato');
     await tapKey(tester, 'application-line-cancel');
     expect(find.text('Productos (2)'), findsOneWidget);
-    expect(find.text('0,2 L'), findsOneWidget);
-    expect(find.text('0,1 L'), findsOneWidget);
+    expect(find.text('200 mL'), findsOneWidget);
+    expect(find.text('100 mL'), findsOneWidget);
 
     // Editar la cantidad de Bellator.
     final bellator = (await rows(
@@ -253,8 +253,8 @@ void main() {
       '0,3',
     );
     await tapKey(tester, 'application-line-add');
-    expect(find.text('0,3 L'), findsOneWidget);
-    expect(find.text('0,2 L'), findsNothing);
+    expect(find.text('300 mL'), findsOneWidget);
+    expect(find.text('200 mL'), findsNothing);
     expect(find.text('Productos (2)'), findsOneWidget);
   });
 
@@ -269,11 +269,11 @@ void main() {
     expect(find.text('¿Dónde aplicó?'), findsOneWidget);
     await tapKey(tester, 'application-continue');
     expect(find.text('Productos (1)'), findsOneWidget);
-    expect(find.text('0,2 L'), findsOneWidget);
+    expect(find.text('200 mL'), findsOneWidget);
 
     await tapKey(tester, 'application-continue');
     expect(find.text('Revise y confirme'), findsOneWidget);
-    expect(find.text('Bellator · 0,2 L'), findsOneWidget);
+    expect(find.text('Bellator · 200 mL'), findsOneWidget);
     await tapKey(tester, 'application-confirm');
     await tester.pump(const Duration(milliseconds: 500));
     await settle(tester);
@@ -336,7 +336,7 @@ void main() {
     expect(find.textContaining('Pidió'), findsNothing);
     await tapKey(tester, 'application-line-add');
     expect(find.text('Productos (1)'), findsOneWidget);
-    expect(find.text('0,2 L'), findsOneWidget);
+    expect(find.text('200 mL'), findsOneWidget);
     expect(find.textContaining('faltan'), findsNothing);
 
     // Entre medio, otra operación deja 0,1 L de Bellator: la hoja no sustituye

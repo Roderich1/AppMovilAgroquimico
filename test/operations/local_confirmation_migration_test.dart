@@ -47,7 +47,7 @@ void main() {
   sqfliteFfiInit();
   for (final from in [22, 23]) {
     test(
-      'v$from a v24 conserva auditoría, vínculos, envíos e historial',
+      'v$from al esquema actual conserva auditoría, vínculos, envíos e historial',
       () async {
         final path = await tempDbPath('confirmation-v$from');
         final old = await databaseFactoryFfi.openDatabase(
@@ -165,7 +165,7 @@ void main() {
           (await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)')).single['busy'],
           0,
         );
-        expect(await db.getVersion(), 24);
+        expect(await db.getVersion(), AppDatabase.schemaVersion);
         expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
         expect(await db.rawQuery('PRAGMA integrity_check'), [
           {'integrity_check': 'ok'},

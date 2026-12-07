@@ -224,7 +224,7 @@ void main() {
   });
 
   testWidgets('(c) «Repartir entre varias»: 1 L + 1 L sobre 2 L se acepta; '
-      '1 L + 0,5 L y 1 L + 1,5 L se rechazan con mensaje', (tester) async {
+      '1 L + 500 mL y 1 L + 1,5 L se rechazan con mensaje', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final s = await activatedHousehold(tester, 'dest-c');
@@ -250,7 +250,7 @@ void main() {
     await tester.enterText(field('Cantidad').at(0), '1');
     await tester.enterText(field('Cantidad').at(1), '0,5');
     await settle(tester);
-    expect(lineStatus(tester), contains('Pendiente 0,5 L'));
+    expect(lineStatus(tester), contains('Pendiente 500 mL'));
     await tapKey(tester, 'purchase-continue');
     expect(
       find.text('Falta repartir parte de la cantidad de Glifosato.'),
@@ -261,7 +261,7 @@ void main() {
 
     await tester.enterText(field('Cantidad').at(1), '1,5');
     await settle(tester);
-    expect(lineStatus(tester), contains('Excede en 0,5 L'));
+    expect(lineStatus(tester), contains('Excede en 500 mL'));
     await tapKey(tester, 'purchase-continue');
     expect(
       find.text('Lo repartido supera la cantidad comprada de Glifosato.'),

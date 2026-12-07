@@ -387,7 +387,7 @@ void main() {
         requested: 800,
         message:
             'Bellator: el 15/10/2026 esa persona no tenía este producto; '
-            'pidió 0,8 L. $_tail',
+            'pidió 800 mL. $_tail',
       ),
     );
     expect(await dumpTables(await h.db), before);
@@ -493,7 +493,7 @@ void main() {
         requested: 500,
         message:
             'Bellator: el 15/10/2026 esa persona tenía 1 L; de eso quedan '
-            '0,3 L sin usar en operaciones posteriores; pidió 0,5 L. $_tail',
+            '300 mL sin usar en operaciones posteriores; pidió 500 mL. $_tail',
       ),
     );
     expect(await dumpTables(await h.db), before);
@@ -532,7 +532,7 @@ void main() {
         requested: 500,
         message:
             'Bellator: el 15/10/2026 esa persona tenía 1 L; de eso quedan '
-            '0,3 L sin usar en operaciones posteriores; pidió 0,5 L. $_tail',
+            '300 mL sin usar en operaciones posteriores; pidió 500 mL. $_tail',
       ),
     );
     expect(await dumpTables(await h.db), before);
@@ -640,7 +640,7 @@ void main() {
         available: 400,
         requested: 600,
         message:
-            'Bellator: el 17/10/2026 esa persona tenía 0,4 L; pidió 0,6 L. '
+            'Bellator: el 17/10/2026 esa persona tenía 400 mL; pidió 600 mL. '
             '$_tail',
       ),
     );
@@ -716,7 +716,7 @@ void main() {
         requested: 800,
         message:
             'Bellator: el 15/10/2026 esa persona no tenía este producto; '
-            'pidió 0,8 L. $_tail',
+            'pidió 800 mL. $_tail',
       ),
     );
     expect(await dumpTables(await h.db), before);

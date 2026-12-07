@@ -131,16 +131,18 @@ final class ReportMoney extends ReportCell {
 ///
 /// La unidad va en su propia columna (`EVO-005-REQ-004`).
 final class ReportQuantity extends ReportCell {
-  const ReportQuantity(this.base);
+  const ReportQuantity(this.base, {this.decimals = 3});
   final int base;
+  final int decimals;
 
   @override
   bool get isNumeric => true;
   @override
-  String get csvText => decimalFromScaled(base, 3, trimTrailingZeros: true);
+  String get csvText =>
+      decimalFromScaled(base, decimals, trimTrailingZeros: true);
   @override
   String get displayText =>
-      decimalFromScaled(base, 3, grouped: true, trimTrailingZeros: true);
+      decimalFromScaled(base, decimals, grouped: true, trimTrailingZeros: true);
 }
 
 /// Superficie guardada en metros cuadrados y expresada en hectáreas.

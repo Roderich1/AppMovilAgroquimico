@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/app.dart';
+import '../../../domain/quantity_units.dart';
+import '../../widgets/forms/quantity_unit_picker.dart';
 import '../../../domain/campaigns/campaign_calendar.dart';
 import '../../../domain/models.dart';
 import '../../../domain/money.dart';
@@ -308,11 +310,11 @@ class _PlanFormScreenState extends ConsumerState<PlanFormScreen>
     });
   }
 
-  int needed(_PlanLine l) =>
-      ((tryParseDecimal(area.text) ?? 0) *
-              (tryParseDecimal(l.dose.text) ?? 0) *
-              1000)
-          .round();
+  int needed(_PlanLine line) {
+    final areaM2 = ((tryParseDecimal(area.text) ?? 0) * 10000).round();
+    return quantityForArea(line.doseBase ?? 0, areaM2) ?? 0;
+  }
+
   Future<bool> discard() async =>
       await showDialog<bool>(
         context: context,
@@ -371,7 +373,7 @@ class _PlanFormScreenState extends ConsumerState<PlanFormScreen>
     }
     final items = <PlanItemDraft>[];
     for (final l in lines) {
-      final d = tryParseBase(l.dose.text) ?? 0;
+      final d = l.doseBase ?? 0;
       if (d <= 0) {
         showError(context, 'Todas las dosis deben ser mayores a cero.');
         return null;
@@ -765,7 +767,7 @@ class _PlanFormScreenState extends ConsumerState<PlanFormScreen>
                             style: AgroText.value,
                           ),
                           Text(
-                            '${l.dose.text.trim()} ${product['unit']} por ha · '
+                            '${l.dose.text.trim()} ${l.captureDoseUnit.label} por ha · '
                             'tiene ${formatQuantity(ownerStock[product['id']] ?? 0, product['unit'] as String)}',
                             style: AgroText.detail,
                           ),
@@ -961,7 +963,7 @@ class _PlanFormScreenState extends ConsumerState<PlanFormScreen>
                           secondaryOf: (p) => p['unit'] as String,
                           autoSelectSingle: false,
                           onChanged: (p) {
-                            setState(() => l.product = p);
+                            setState(() => l.chooseProduct(p));
                             _edited();
                           },
                         )
@@ -1006,6 +1008,21 @@ class _PlanFormScreenState extends ConsumerState<PlanFormScreen>
                             ? 'Dosis por hectárea'
                             : 'Dosis ($unit/ha)',
                         floatingLabelBehavior: FloatingLabelBehavior.always,
+                        suffixIcon: product == null
+                            ? null
+                            : QuantityUnitPicker(
+                                unit: l.captureDoseUnit,
+                                perHectare: true,
+                                onChanged: (next) {
+                                  convertQuantityInput(
+                                    l.dose,
+                                    l.captureDoseUnit,
+                                    next,
+                                  );
+                                  l.doseUnit = next;
+                                  _edited();
+                                },
+                              ),
                       ),
                     ),
                   ),
@@ -1067,6 +1084,22 @@ class _PlanLine {
   /// Producto de la línea. Nulo sólo en una línea dictada cuyo producto
   /// queda por elegir; «Guardar planificación» no la acepta así.
   Map<String, Object?>? product;
+  QuantityUnit? doseUnit;
+  QuantityUnit get captureDoseUnit =>
+      doseUnit ?? QuantityUnit.major(product?['unit'] as String? ?? 'L');
+  int? get doseBase => captureDoseUnit.parse(dose.text).base;
+
+  void chooseProduct(Map<String, Object?>? next) {
+    final previous = product;
+    product = next;
+    final family = QuantityUnit.major(next?['unit'] as String? ?? 'L').family;
+    if (captureDoseUnit.family != family ||
+        (previous != null && previous['unit'] != next?['unit'])) {
+      doseUnit = null;
+      dose.clear();
+    }
+  }
+
   final dose = TextEditingController();
   void dispose() => dose.dispose();
 
@@ -1075,7 +1108,7 @@ class _PlanLine {
     final t = dose.text.trim();
     return {
       'product': product?['id'],
-      'dose': t.isEmpty ? null : (tryParseBase(t) ?? 'texto:$t'),
+      'dose': t.isEmpty ? null : (doseBase ?? 'texto:$t'),
     };
   }
 }

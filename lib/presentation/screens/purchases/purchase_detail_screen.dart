@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/app.dart';
+import '../../../domain/catalogs/product_presentation.dart';
 import '../../../domain/campaigns/campaign_calendar.dart';
 import '../../../domain/inventory/inventory_alerts.dart' show expiryPickerRange;
 import '../../../domain/labels.dart';
@@ -702,6 +703,8 @@ class _ItemsCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           _Field('Precio', unitPriceText(item)),
+          if (purchasedPackageLabel(item) case final label?)
+            _Field('Presentación', label),
           _Field('Subtotal', formatBob(item['subtotal_bob_minor']! as int)),
           for (final allocation in [
             for (final a in detail.allocations)

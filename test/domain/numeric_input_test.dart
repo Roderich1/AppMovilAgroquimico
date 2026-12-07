@@ -7,6 +7,7 @@
 //
 
 import 'package:agroquimicos/domain/money.dart';
+import 'package:agroquimicos/domain/quantity_units.dart';
 // `common.dart` reexporta la API de `domain/numeric_input.dart`.
 import 'package:agroquimicos/presentation/widgets/layout/common.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -154,18 +155,16 @@ void main() {
         99999750, // 99.999,750
       ];
       for (final base in bases) {
-        final printed = formatQuantity(base, 'KG').replaceAll(' KG', '');
-        final parsed = parseNumericInput(printed);
+        final printed = formatQuantity(base, 'KG');
+        final amount = printed.substring(0, printed.lastIndexOf(' '));
+        final unit = displayQuantityUnit('KG', [base]);
+        final parsed = unit.parse(amount);
         expect(
-          parsed.status,
-          NumericInputStatus.valid,
+          parsed.isValid,
+          isTrue,
           reason: 'formatQuantity($base) = "$printed" debe poder releerse',
         );
-        expect(
-          tryParseBase(printed),
-          base,
-          reason: '"$printed" debe volver a ser $base',
-        );
+        expect(parsed.base, base, reason: '"$printed" debe volver a ser $base');
       }
     });
 

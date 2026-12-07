@@ -2,6 +2,10 @@
 library;
 
 import '../../domain/models.dart';
+import '../../domain/catalogs/product_presentation.dart';
+import '../../domain/money.dart' show formatQuantity;
+import '../../domain/quantity_units.dart';
+import '../../domain/sync/sync_types.dart' show BaseUnit;
 import '../catalog/voice_catalog.dart';
 import '../core/draft_field.dart';
 import '../interpretation/phrases.dart';

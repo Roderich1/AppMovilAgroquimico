@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/app.dart';
+import '../../../domain/quantity_units.dart';
+import '../../../domain/numeric_input.dart' show BaseQuantityResult;
+import '../../widgets/forms/quantity_unit_picker.dart';
 import '../../../domain/models.dart';
 import '../../../domain/money.dart';
 import '../../../domain/access/operation_mode.dart';
@@ -62,6 +65,7 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
       c.dispose();
     }
     quantities.clear();
+    inputUnits.clear();
     if (id == null) return;
     final rows = await ref
         .read(repositoryProvider)
@@ -70,7 +74,9 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
     for (final row in rows) {
       // Campo vacio con `0` como pista: precargar el texto "0" obligaba a
       // borrarlo y escribir `5` dejaba `05` (UIBUG-034).
-      quantities[row['product_id'] as int] = TextEditingController();
+      final productId = row['product_id'] as int;
+      quantities[productId] = TextEditingController();
+      inputUnits[productId] = QuantityUnit.major(row['unit'] as String);
     }
     setState(() {
       available = rows;
@@ -78,12 +84,19 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
     });
   }
 
+  final inputUnits = <int, QuantityUnit>{};
+
+  BaseQuantityResult _quantity(Map<String, Object?> row) {
+    final productId = row['product_id'] as int;
+    return inputUnits[productId]!.parse(quantities[productId]!.text);
+  }
+
   List<TransferItemDraft> get selectedItems => [
     for (final row in available)
-      if ((tryParseBase(quantities[row['product_id']]!.text) ?? 0) > 0)
+      if ((_quantity(row).base ?? 0) > 0)
         TransferItemDraft(
           productId: row['product_id'] as int,
-          quantityBase: tryParseBase(quantities[row['product_id']]!.text)!,
+          quantityBase: _quantity(row).base!,
         ),
   ];
 
@@ -128,9 +141,9 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
     // no es «ninguna cantidad»: se dice cuál y por qué, con el mensaje de la
     // regla única (docs/44_NUMERIC_INPUT_SPEC.md §6). La regla no cambia.
     for (final row in available) {
-      final parsed = parseNumericInput(quantities[row['product_id']]!.text);
-      if (parsed.status == NumericInputStatus.ambiguous ||
-          parsed.status == NumericInputStatus.malformed) {
+      if (quantities[row['product_id']]!.text.trim().isEmpty) continue;
+      final parsed = _quantity(row);
+      if (!parsed.isValid) {
         showError(
           context,
           'Revise la cantidad de ${row['product_name']}. ${parsed.message}',
@@ -417,6 +430,17 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
                             row: row,
                             owner: originName,
                             controller: quantities[row['product_id'] as int],
+                            entryUnit: inputUnits[row['product_id']]!,
+                            onUnit: (next) => setState(() {
+                              final productId = row['product_id'] as int;
+                              convertQuantityInput(
+                                quantities[productId]!,
+                                inputUnits[productId]!,
+                                next,
+                              );
+                              inputUnits[productId] = next;
+                              dirty = true;
+                            }),
                             onChanged: () => setState(() => dirty = true),
                           ),
                       ],
@@ -439,12 +463,16 @@ class _ProductLine extends StatelessWidget {
     required this.row,
     required this.owner,
     required this.controller,
+    required this.entryUnit,
+    required this.onUnit,
     required this.onChanged,
   });
 
   final Map<String, Object?> row;
   final String? owner;
   final TextEditingController? controller;
+  final QuantityUnit entryUnit;
+  final ValueChanged<QuantityUnit> onUnit;
   final VoidCallback onChanged;
 
   @override
@@ -468,14 +496,16 @@ class _ProductLine extends StatelessWidget {
         style: AgroText.detail,
       ),
       trailing: SizedBox(
-        width: 105,
+        width: 124,
         child: TextField(
           controller: controller,
           onChanged: (_) => onChanged(),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: AgroText.value,
           decoration: InputDecoration(
-            labelText: unit,
+            labelText: 'Cantidad',
+            suffixIcon: QuantityUnitPicker(unit: entryUnit, onChanged: onUnit),
+            suffixIconConstraints: const BoxConstraints(),
             // El `0` es una pista, no texto que haya que borrar antes de
             // escribir (UIBUG-034).
             hintText: '0',

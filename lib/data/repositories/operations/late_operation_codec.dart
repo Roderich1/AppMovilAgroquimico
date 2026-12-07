@@ -4,6 +4,8 @@
 import 'dart:convert';
 
 import '../../../domain/models.dart';
+import '../../../domain/catalogs/product_presentation.dart';
+import '../../../domain/sync/sync_types.dart' show BaseUnit;
 
 String encodeLatePurchase(PurchaseDraft draft) => jsonEncode({
   'v': 1,
@@ -31,6 +33,14 @@ String encodeLatePurchase(PurchaseDraft draft) => jsonEncode({
         // una compra sin estos datos siga siendo el mismo JSON.
         if (item.expiryDay != null) 'expiryDay': item.expiryDay,
         if (item.lotNumber != null) 'lotNumber': item.lotNumber,
+        if (item.package case final package?)
+          'package': {
+            'label': package.content.label,
+            'contentBase': package.content.contentBase,
+            'family': package.content.family.code,
+            'count': package.count,
+            'originalSubtotalMinor': package.originalSubtotalMinor,
+          },
       },
   ],
 });
@@ -68,8 +78,23 @@ PurchaseDraft decodeLatePurchase(String raw, {String? invoiceImagePath}) {
           ],
           expiryDay: item['expiryDay'] as String?,
           lotNumber: item['lotNumber'] as String?,
+          package: _decodePackage(item['package']),
         ),
     ],
+  );
+}
+
+PurchasedPackage? _decodePackage(Object? value) {
+  if (value == null) return null;
+  final fields = value as Map<String, dynamic>;
+  return PurchasedPackage(
+    content: PackageContent(
+      fields['label'] as String,
+      fields['contentBase'] as int,
+      BaseUnit.fromCode(fields['family'])!,
+    ),
+    count: fields['count'] as int,
+    originalSubtotalMinor: fields['originalSubtotalMinor'] as int,
   );
 }
 

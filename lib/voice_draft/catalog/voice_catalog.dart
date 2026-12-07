@@ -8,6 +8,7 @@
 /// ([VoiceCatalog.copyWith]) y lo creado queda elegido a mano.
 library;
 
+import '../../domain/catalogs/product_presentation.dart';
 import '../../domain/access/operation_mode.dart';
 import '../text/normalize.dart';
 import '../text/units.dart';
@@ -15,12 +16,14 @@ import '../text/units.dart';
 /// Una entrada de catálogo: producto, proveedor, chaco, campaña o persona.
 final class CatalogEntry {
   const CatalogEntry({
+    this.presentations = const [],
     required this.id,
     required this.name,
     this.unit,
     this.areaM2,
   });
 
+  final List<ProductPresentation> presentations;
   final int id;
   final String name;
 

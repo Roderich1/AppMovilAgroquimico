@@ -84,17 +84,14 @@ class PurchaseRepository {
         throw BusinessRuleException('No repita productos dentro de la compra.');
       }
       _validatePurchaseItem(item);
-      purchaseTotal += subtotalMinor(
-        quantityBase: item.quantityBase,
-        unitPriceMinor: item.originalUnitPriceMinor,
-        fxScaled: item.exchangeRateScaled,
-      );
+      purchaseTotal += _subtotalBob(item);
     }
     return purchaseTotal;
   }
 
   void _validatePurchaseItem(PurchaseItemDraft item) {
-    if (item.quantityBase <= 0 || item.originalUnitPriceMinor <= 0) {
+    if (item.quantityBase <= 0 ||
+        (item.package == null && item.originalUnitPriceMinor <= 0)) {
       throw BusinessRuleException(
         'Cantidad y precio deben ser mayores a cero.',
       );
@@ -106,6 +103,17 @@ class PurchaseRepository {
     if (item.currency == CurrencyCode.bob && item.exchangeRateScaled != null) {
       throw BusinessRuleException(
         'Una compra en BOB no debe guardar tipo de cambio.',
+      );
+    }
+    final package = item.package;
+    if (package != null &&
+        (package.quantityBase != item.quantityBase ||
+            package.content.label.trim().isEmpty ||
+            package.unitPrice() != item.originalUnitPriceMinor ||
+            package.unitPrice(fx: item.exchangeRateScaled) == null ||
+            (package.subtotalBob(item.exchangeRateScaled) ?? 0) <= 0)) {
+      throw BusinessRuleException(
+        'Revise el contenido, la cantidad y el precio del envase.',
       );
     }
     final allocated = item.allocations.fold<int>(
@@ -126,6 +134,14 @@ class PurchaseRepository {
       );
     }
   }
+
+  int _subtotalBob(PurchaseItemDraft item) =>
+      item.package?.subtotalBob(item.exchangeRateScaled) ??
+      subtotalMinor(
+        quantityBase: item.quantityBase,
+        unitPriceMinor: item.originalUnitPriceMinor,
+        fxScaled: item.exchangeRateScaled,
+      );
 
   /// Escribe una compra ya validada en [draft.campaignId].
   Future<int> insertPurchase(
@@ -159,19 +175,33 @@ class PurchaseRepository {
     PurchaseDraft draft,
     PurchaseItemDraft item,
   ) async {
-    final unitBob = convertedUnitPriceBobMinor(
-      item.originalUnitPriceMinor,
-      item.exchangeRateScaled,
-    );
-    final originalSubtotal = divideRoundedHalfUp(
-      item.quantityBase * item.originalUnitPriceMinor,
-      baseUnitsPerMajor,
-    );
-    final bobSubtotal = subtotalMinor(
-      quantityBase: item.quantityBase,
-      unitPriceMinor: item.originalUnitPriceMinor,
-      fxScaled: item.exchangeRateScaled,
-    );
+    final package = item.package;
+    if (package != null) {
+      final product = await txn.query(
+        'products',
+        where: 'id=?',
+        whereArgs: [item.productId],
+      );
+      if (product.isEmpty ||
+          product.single['base_unit'] != package.content.family.code) {
+        throw BusinessRuleException(
+          'La unidad del envase no corresponde al producto.',
+        );
+      }
+    }
+    final unitBob =
+        package?.unitPrice(fx: item.exchangeRateScaled) ??
+        convertedUnitPriceBobMinor(
+          item.originalUnitPriceMinor,
+          item.exchangeRateScaled,
+        );
+    final originalSubtotal =
+        package?.originalSubtotalMinor ??
+        divideRoundedHalfUp(
+          item.quantityBase * item.originalUnitPriceMinor,
+          baseUnitsPerMajor,
+        );
+    final bobSubtotal = _subtotalBob(item);
     final purchaseItemId = await txn.insert('purchase_items', {
       'purchase_id': purchaseId,
       'product_id': item.productId,
@@ -182,6 +212,11 @@ class PurchaseRepository {
       'converted_unit_price_bob_minor': unitBob,
       'original_subtotal_minor': originalSubtotal,
       'subtotal_bob_minor': bobSubtotal,
+      if (package != null) ...{
+        'package_label': package.content.label,
+        'package_count': package.count,
+        'package_content_base': package.content.contentBase,
+      },
     });
     for (final allocation in item.allocations) {
       await _insertAllocationLot(

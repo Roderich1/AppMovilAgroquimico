@@ -141,7 +141,7 @@ void main() {
     test('formatQuantity mantiene el convenio es-BO', () {
       expect(formatQuantity(174250, 'L'), '174,25 L');
       expect(formatQuantity(15000000, 'KG'), '15.000 KG');
-      expect(formatQuantity(125, 'KG'), '0,125 KG');
+      expect(formatQuantity(125, 'KG'), '125 g');
     });
   });
 

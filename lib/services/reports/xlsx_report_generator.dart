@@ -228,7 +228,10 @@ class XlsxReportGenerator {
   _Cell? _cell(ReportCell cell) => switch (cell) {
     ReportText(:final value) => _text(value),
     ReportMoney(:final minor) => _Number(_number(minor, 2), _Style.money),
-    ReportQuantity(:final base) => _Number(_number(base, 3), _Style.normal),
+    ReportQuantity(:final base, :final decimals) => _Number(
+      _number(base, decimals),
+      _Style.normal,
+    ),
     ReportArea(:final areaM2) => _Number(_number(areaM2, 4), _Style.normal),
     ReportCount(:final value) => _Number(_number(value, 0), _Style.count),
     ReportDate() => _date(cell.csvText),

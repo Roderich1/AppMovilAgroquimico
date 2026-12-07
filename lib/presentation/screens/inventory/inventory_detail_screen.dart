@@ -1050,6 +1050,8 @@ class _LotsSectionState extends ConsumerState<_LotsSection> {
                   details: [
                     'Costo ${lotCostText(lot['unit_cost'] as int, widget.unit)}',
                     '${lot['supplier_name']} · ${lot['campaign_name']}',
+                    if (lot['package_label'] case final String label)
+                      'Presentación de compra · $label',
                   ],
                   manufacturerLot: lot['lot_number'] as String?,
                   reference: references[i],

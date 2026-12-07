@@ -8,6 +8,8 @@ library;
 import '../../domain/campaigns/campaign_calendar.dart'
     show effectiveInstantForDay, localDay;
 import '../../domain/models.dart';
+import '../../domain/catalogs/product_presentation.dart';
+import '../../domain/quantity_units.dart';
 import '../../domain/money.dart';
 import '../catalog/voice_catalog.dart';
 import '../core/draft_field.dart';
@@ -16,7 +18,17 @@ import '../text/units.dart';
 
 /// Una cantidad tal como se dijo o se escribió: valor en milésimas y unidad.
 final class SpokenQuantity {
-  const SpokenQuantity(this.thousandths, this.unit);
+  const SpokenQuantity(this.thousandths, this.unit, {this.package});
+
+  factory SpokenQuantity.byPackage(PackageQuantity package) => SpokenQuantity(
+    packageQuantity(package.count, package.content.contentBase)!,
+    package.content.family.majorUnit == 'KG'
+        ? SpokenUnit.kilogram
+        : SpokenUnit.liter,
+    package: package,
+  );
+
+  final PackageQuantity? package;
   final int thousandths;
   final SpokenUnit unit;
 
@@ -24,10 +36,11 @@ final class SpokenQuantity {
   bool operator ==(Object other) =>
       other is SpokenQuantity &&
       other.thousandths == thousandths &&
-      other.unit == unit;
+      other.unit == unit &&
+      other.package == package;
 
   @override
-  int get hashCode => Object.hash(thousandths, unit);
+  int get hashCode => Object.hash(thousandths, unit, package);
 }
 
 /// Un precio dicho: centavos por litro o kilo, y la unidad a la que se dijo
@@ -38,7 +51,13 @@ final class SpokenQuantity {
 /// persona elige «Total de la línea» ([VoicePurchaseLine.priceFromLineTotal])
 /// y se reparte entre la cantidad.
 final class SpokenPrice {
-  const SpokenPrice(this.minorPerUnit, {this.perUnit, this.total = false});
+  const SpokenPrice(
+    this.minorPerUnit, {
+    this.perUnit,
+    this.total = false,
+    this.forPackage = false,
+  });
+  final bool forPackage;
   final int minorPerUnit;
   final CatalogUnit? perUnit;
   final bool total;
@@ -48,10 +67,11 @@ final class SpokenPrice {
       other is SpokenPrice &&
       other.minorPerUnit == minorPerUnit &&
       other.perUnit == perUnit &&
-      other.total == total;
+      other.total == total &&
+      other.forPackage == forPackage;
 
   @override
-  int get hashCode => Object.hash(minorPerUnit, perUnit, total);
+  int get hashCode => Object.hash(minorPerUnit, perUnit, total, forPackage);
 }
 
 /// Precio dicho sin decir a qué corresponde («a ciento veinte bolivianos»).
@@ -159,9 +179,39 @@ final class VoicePurchaseLine {
     return base == null || base <= 0 ? null : base;
   }
 
+  PurchasedPackage? get purchasedPackage {
+    final package = quantity.value?.package;
+    final quoted = price.value;
+    if (quantityBase == null ||
+        package == null ||
+        quoted == null ||
+        !price.isResolved ||
+        !quoted.forPackage)
+      return null;
+    final total = quoted.total
+        ? quoted.minorPerUnit
+        : PurchasedPackage.subtotalFromPrice(
+            package.count,
+            quoted.minorPerUnit,
+          );
+    return total == null
+        ? null
+        : PurchasedPackage(
+            content: package.content,
+            count: package.count,
+            originalSubtotalMinor: total,
+          );
+  }
+
+  int? get packageCount => quantity.value?.package?.count;
+  int? get packageContentBase => quantity.value?.package?.content.contentBase;
+  String? get packageLabel => quantity.value?.package?.content.label;
+
   int? get unitPriceMinor {
     final p = price.value;
     if (!price.isResolved || p == null || p.minorPerUnit <= 0) return null;
+    if (p.forPackage || quantity.value?.package != null)
+      return purchasedPackage?.unitPrice();
     if (p.perUnit != null && _unit != null && p.perUnit != _unit) return null;
     return p.minorPerUnit;
   }
@@ -261,6 +311,8 @@ final class VoicePurchaseLine {
     }
     final fx = cur == CurrencyCode.usd ? exchangeRateScaled : null;
     if (cur == CurrencyCode.usd && (fx ?? 0) <= 0) return null;
+    final package = purchasedPackage;
+    if (package != null) return package.subtotalBob(fx);
     return subtotalMinor(
       quantityBase: base,
       unitPriceMinor: price,
@@ -520,6 +572,7 @@ final class VoicePurchaseDraft implements VoiceDraft<VoicePurchaseDraft> {
             quantityBase: line.quantityBase!,
             currency: line.currency.value!,
             originalUnitPriceMinor: line.unitPriceMinor!,
+            package: line.purchasedPackage,
             exchangeRateScaled: line.currency.value == CurrencyCode.usd
                 ? _fx
                 : null,
