@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/local_data_providers.dart' show repositoryProvider;
+import '../../../../domain/quantity_units.dart';
 import '../../../../domain/campaigns/campaign_calendar.dart';
 import '../../../../domain/models.dart';
 import '../../../../domain/money.dart';
@@ -195,6 +196,24 @@ class ApplicationFormNotifier extends Notifier<ApplicationFormState> {
         for (final l in state.lines)
           if (l.id == lineId) l.copyWith(showDetail: !l.showDetail) else l,
       ],
+    );
+  }
+
+  void setLineDoseUnit(int lineId, QuantityUnit unit) {
+    state = state.copyWith(
+      lines: [
+        for (final line in state.lines)
+          if (line.id == lineId && line.captureDoseUnit.family == unit.family)
+            line.copyWith(
+              doseUnit: unit,
+              doseText: line.doseBase == null
+                  ? line.doseText
+                  : unit.input(line.doseBase!),
+            )
+          else
+            line,
+      ],
+      dirty: true,
     );
   }
 
@@ -624,7 +643,7 @@ class ApplicationFormNotifier extends Notifier<ApplicationFormState> {
           productId: line.product['product_id'] as int,
           quantityBase: real,
           treatedAreaM2: state.areaM2,
-          doseBasePerHa: tryParseBase(line.doseText),
+          doseBasePerHa: line.doseBase,
           theoreticalQuantityBase: state.theoretical(line),
         ),
       );
@@ -781,6 +800,10 @@ class ApplicationFormNotifier extends Notifier<ApplicationFormState> {
   ) => switch (field) {
     'product' => line.copyWith(product: current.productRow(value as int?)),
     'quantity' => line.copyWith(quantityBase: (value as int?) ?? 0),
+    'dose' => line.copyWith(
+      doseText: value == null ? '' : line.captureDoseUnit.input(value as int),
+      showDetail: true,
+    ),
     _ => line,
   };
 }

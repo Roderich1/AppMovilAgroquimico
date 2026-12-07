@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../domain/quantity_units.dart';
+import '../../../widgets/forms/quantity_unit_picker.dart';
 import '../../../../domain/money.dart';
-import '../../../../domain/numeric_input.dart';
 import '../../../../domain/sync/needs/declared_need_models.dart';
 import '../../../../domain/sync/sync_types.dart';
 import '../../../../services/sync/sync_providers.dart';
@@ -745,6 +746,7 @@ class _DeclarationDialogState extends State<_DeclarationDialog> {
   CampaignForDate? campaign;
   DeclarableProduct? product;
   final quantity = TextEditingController();
+  QuantityUnit entryUnit = QuantityUnit.liter;
   String? quantityError;
 
   @override
@@ -797,7 +799,7 @@ class _DeclarationDialogState extends State<_DeclarationDialog> {
     final chosen = product;
     final resolved = campaign;
     if (chosen == null || resolved == null || !resolved.isUsable) return;
-    final parsed = parseBaseQuantity(quantity.text);
+    final parsed = entryUnit.parse(quantity.text);
     if (!parsed.isValid) {
       setState(() => quantityError = parsed.message);
       return;
@@ -849,7 +851,14 @@ class _DeclarationDialogState extends State<_DeclarationDialog> {
                 for (final option in widget.products)
                   DropdownMenuItem(value: option, child: Text(option.name)),
               ],
-              onChanged: (value) => setState(() => product = value),
+              onChanged: (value) => setState(() {
+                if (value != null && value.baseUnit != entryUnit.family) {
+                  if (product != null) quantity.clear();
+                  entryUnit = QuantityUnit.major(value.baseUnit.majorUnit);
+                }
+                product = value;
+                quantityError = null;
+              }),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -859,7 +868,16 @@ class _DeclarationDialogState extends State<_DeclarationDialog> {
               ),
               decoration: InputDecoration(
                 labelText: 'Cantidad total',
-                suffixText: product?.baseUnit.majorUnit,
+                suffixIcon: product == null
+                    ? null
+                    : QuantityUnitPicker(
+                        unit: entryUnit,
+                        onChanged: (next) => setState(() {
+                          convertQuantityInput(quantity, entryUnit, next);
+                          entryUnit = next;
+                          quantityError = null;
+                        }),
+                      ),
                 helperText: 'Cero es una declaración válida.',
                 errorText: quantityError,
               ),
@@ -893,10 +911,11 @@ class _QuantityDialog extends StatefulWidget {
 }
 
 class _QuantityDialogState extends State<_QuantityDialog> {
+  late QuantityUnit entryUnit = QuantityUnit.major(widget.unit);
   late final TextEditingController controller = TextEditingController(
     text: widget.initialBase == null
         ? ''
-        : formatForInput(widget.initialBase! / baseUnitsPerMajor),
+        : entryUnit.input(widget.initialBase!),
   );
   String? error;
 
@@ -915,7 +934,14 @@ class _QuantityDialogState extends State<_QuantityDialog> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: 'Cantidad total',
-        suffixText: widget.unit,
+        suffixIcon: QuantityUnitPicker(
+          unit: entryUnit,
+          onChanged: (next) => setState(() {
+            convertQuantityInput(controller, entryUnit, next);
+            entryUnit = next;
+            error = null;
+          }),
+        ),
         errorText: error,
       ),
     ),
@@ -926,7 +952,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
       ),
       FilledButton(
         onPressed: () {
-          final parsed = parseBaseQuantity(controller.text);
+          final parsed = entryUnit.parse(controller.text);
           if (!parsed.isValid) {
             setState(() => error = parsed.message);
             return;

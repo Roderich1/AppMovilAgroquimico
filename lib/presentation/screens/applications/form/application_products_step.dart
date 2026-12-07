@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/quantity_units.dart';
+import '../../../widgets/forms/quantity_unit_picker.dart';
 import '../../../../domain/money.dart';
 import '../../../../voice_draft/application/voice_application_draft.dart';
 import '../../../theme/agro_theme.dart';
 import '../../../voice/voice_form_dictation.dart';
 import '../../../widgets/forms/adaptive_entity_picker.dart';
 import '../../../widgets/agro_ui.dart';
-import '../../../widgets/layout/common.dart';
 import 'application_form_state.dart';
 import 'application_who_step.dart' show buildApplicationVoiceEntry;
 
@@ -24,6 +25,7 @@ List<Widget> buildApplicationProductsStep(
   required ValueChanged<ApplicationLineData> onRemoveLine,
   required ValueChanged<int> onToggleLineDetail,
   required void Function(int lineId, String text) onDoseChanged,
+  required void Function(int, QuantityUnit) onDoseUnitChanged,
 }) {
   final addable = state.addableProducts;
   final person = state.person(data);
@@ -89,6 +91,7 @@ List<Widget> buildApplicationProductsStep(
         onEdit: state.saving ? null : () => onEditLine(line),
         onRemove: state.saving ? null : () => onRemoveLine(line),
         onToggleDetail: () => onToggleLineDetail(line.id),
+        onDoseUnitChanged: (unit) => onDoseUnitChanged(line.id, unit),
         onDoseChanged: (text) => onDoseChanged(line.id, text),
       ),
     DashedAddButton(
@@ -236,12 +239,14 @@ class ApplicationProductSheet extends StatefulWidget {
 
 class _ApplicationProductSheetState extends State<ApplicationProductSheet> {
   Map<String, Object?>? product;
+  late QuantityUnit entryUnit = QuantityUnit.major(
+    product?['unit'] as String? ?? 'L',
+  );
   late final quantity = TextEditingController(
-    text: widget.initial != null
-        ? formatForInput(widget.initial!.quantityBase / 1000)
-        : (widget.initialQuantityBase ?? 0) > 0
-        ? formatForInput(widget.initialQuantityBase! / 1000)
-        : '',
+    text: switch (widget.initial?.quantityBase ?? widget.initialQuantityBase) {
+      final int base when base > 0 => entryUnit.input(base),
+      _ => '',
+    },
   );
   String? error;
 
@@ -259,7 +264,7 @@ class _ApplicationProductSheetState extends State<ApplicationProductSheet> {
 
   String? get _insufficient {
     final available = product?['available_base'] as int?;
-    final typed = tryParseBase(quantity.text) ?? 0;
+    final typed = entryUnit.parse(quantity.text).base ?? 0;
     if (available == null || typed <= available) return null;
     final unit = product!['unit'] as String;
     return 'Pidió ${formatQuantity(typed, unit)} y hay '
@@ -273,9 +278,13 @@ class _ApplicationProductSheetState extends State<ApplicationProductSheet> {
       setState(() => error = 'Elija el producto.');
       return;
     }
-    final base = tryParseBase(quantity.text) ?? 0;
+    final parsed = entryUnit.parse(quantity.text);
+    final base = parsed.base ?? 0;
     if (base <= 0) {
-      setState(() => error = 'Escriba la cantidad que usó, mayor que cero.');
+      setState(
+        () => error =
+            parsed.message ?? 'Escriba la cantidad que usó, mayor que cero.',
+      );
       return;
     }
     if (_insufficient != null) return;
@@ -317,6 +326,13 @@ class _ApplicationProductSheetState extends State<ApplicationProductSheet> {
                     secondaryOf: (p) =>
                         'Disponible ${formatQuantity(p['available_base'] as int, p['unit'] as String)}',
                     onChanged: (p) => setState(() {
+                      final next = QuantityUnit.major(
+                        p?['unit'] as String? ?? 'L',
+                      );
+                      if (next.family != entryUnit.family) {
+                        if (product != null) quantity.clear();
+                        entryUnit = next;
+                      }
                       product = p;
                       error = null;
                     }),
@@ -338,7 +354,16 @@ class _ApplicationProductSheetState extends State<ApplicationProductSheet> {
                 decoration: InputDecoration(
                   labelText: 'Cantidad usada',
                   floatingLabelBehavior: FloatingLabelBehavior.always,
-                  suffixText: unit,
+                  suffixIcon: unit == null
+                      ? null
+                      : QuantityUnitPicker(
+                          unit: entryUnit,
+                          onChanged: (next) => setState(() {
+                            convertQuantityInput(quantity, entryUnit, next);
+                            entryUnit = next;
+                            error = null;
+                          }),
+                        ),
                   suffixStyle: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -389,6 +414,7 @@ class ApplicationLineCard extends StatelessWidget {
     required this.onRemove,
     required this.onToggleDetail,
     required this.onDoseChanged,
+    required this.onDoseUnitChanged,
     this.voice,
   });
 
@@ -401,6 +427,7 @@ class ApplicationLineCard extends StatelessWidget {
   final VoidCallback? onRemove;
   final VoidCallback onToggleDetail;
   final ValueChanged<String> onDoseChanged;
+  final ValueChanged<QuantityUnit> onDoseUnitChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -536,6 +563,18 @@ class ApplicationLineCard extends StatelessWidget {
                       ),
                       decoration: InputDecoration(
                         labelText: 'Dosis (${line.unit}/ha)',
+                        suffixIcon: QuantityUnitPicker(
+                          unit: line.captureDoseUnit,
+                          perHectare: true,
+                          onChanged: (next) {
+                            convertQuantityInput(
+                              doseController,
+                              line.captureDoseUnit,
+                              next,
+                            );
+                            onDoseUnitChanged(next);
+                          },
+                        ),
                         helperText: 'Opcional.',
                         errorText: doseError,
                         errorMaxLines: 3,

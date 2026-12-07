@@ -71,7 +71,7 @@ void main() {
       );
       expect(
         expiryPortionText(p(ExpiryStatus.expired, '2026-11-01', 500), 'KG'),
-        '0,5 KG vencieron el 01/11/2026',
+        '500 g vencieron el 01/11/2026',
       );
       expect(
         expiryPortionText(p(ExpiryStatus.expired, '2026-11-01', 1000), 'L'),
@@ -290,7 +290,7 @@ void main() {
       expect(
         find.descendant(
           of: expiry,
-          matching: find.text('0,5 L vencieron el ${day(-5)}'),
+          matching: find.text('500 mL vencieron el ${day(-5)}'),
         ),
         findsOneWidget,
       );
@@ -421,7 +421,7 @@ void main() {
       expect(
         find.descendant(
           of: expiry,
-          matching: find.text('0,5 L vencieron el ${day(-5)}'),
+          matching: find.text('500 mL vencieron el ${day(-5)}'),
         ),
         findsOneWidget,
       );

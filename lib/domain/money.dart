@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import 'quantity_units.dart';
+
 const int fxScale = 1000000;
 const int baseUnitsPerMajor = 1000;
 
@@ -47,8 +49,19 @@ String formatUsd(int minor) => NumberFormat.currency(
 ).format(minor / 100);
 
 String formatQuantity(int base, String unit) {
-  final value = base / baseUnitsPerMajor;
-  return '${NumberFormat('#,##0.###', 'es_BO').format(value)} $unit';
+  final display = unit.toUpperCase() == 'L' || unit.toUpperCase() == 'KG'
+      ? displayQuantityUnit(unit, [base])
+      : null;
+  final digits = quantityDigits(
+    base,
+    display?.factor ?? baseUnitsPerMajor,
+  ).split(',');
+  final grouped = digits[0].replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => '.',
+  );
+  final label = display?.factor == 1 ? display!.label : unit;
+  return '${[grouped, ...digits.skip(1)].join(',')} $label';
 }
 
 /// Superficie en hectáreas con convenio es-BO.

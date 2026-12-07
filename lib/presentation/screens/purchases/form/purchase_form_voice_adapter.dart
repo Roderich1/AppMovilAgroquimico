@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show VoidCallback;
 
+import '../../../../domain/catalogs/product_presentation.dart';
 import '../../../../domain/models.dart' show CurrencyCode;
 import '../../../../domain/money.dart';
 import '../../../widgets/layout/common.dart' show formatForInput;
@@ -69,6 +70,8 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
             id: row['id']! as int,
             name: row['name']! as String,
             unit: CatalogUnit.fromCode(row['unit'] as String?),
+            presentations:
+                row['presentations'] as List<ProductPresentation>? ?? const [],
           ),
       ],
       suppliers: [
@@ -132,16 +135,28 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
       product: formDraftField(product),
       quantity: formDraftField(
         l.quantityBase > 0
-            ? SpokenQuantity(
-                l.quantityBase,
-                unit == CatalogUnit.kilogram
-                    ? SpokenUnit.kilogram
-                    : SpokenUnit.liter,
-              )
+            ? l.packageContent == null
+                  ? SpokenQuantity(
+                      l.quantityBase,
+                      unit == CatalogUnit.kilogram
+                          ? SpokenUnit.kilogram
+                          : SpokenUnit.liter,
+                    )
+                  : SpokenQuantity.byPackage((
+                      content: l.packageContent!,
+                      count: l.parsedQuantity.base!,
+                    ))
             : null,
       ),
       price: formDraftField(
-        l.priceMinor > 0 ? SpokenPrice(l.priceMinor, perUnit: unit) : null,
+        l.priceMinor > 0
+            ? SpokenPrice(
+                l.priceMinor,
+                perUnit: l.packageContent == null ? unit : null,
+                forPackage: l.packageContent != null,
+                total: l.priceIsPackageTotal,
+              )
+            : null,
       ),
       currency: formDraftField(l.currency),
     );
@@ -379,7 +394,18 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
   ProposedValue? _quantity(VoicePurchaseLine line, CatalogUnit? unit) {
     final f = line.quantity;
     final q = f.value;
-    if (q == null) return null;
+    if (q == null) {
+      return f.heard == null
+          ? null
+          : ProposedValue(
+              null,
+              display: f.heard!,
+              review: VoiceReview(
+                f.message ?? 'Revise el contenido del envase.',
+              ),
+            );
+    }
+    final package = q.package;
     final base = q.unit.toBase(q.thousandths);
     final display =
         '${formatForInput(q.thousandths / 1000)} ${q.unit.name == 'liter'
@@ -408,6 +434,12 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
           'en ${unit == CatalogUnit.liter ? 'litros' : 'kilos'}: escriba la '
           'cantidad.',
         ),
+      );
+    }
+    if (package != null && f.isResolved && !f.review) {
+      return ProposedValue(
+        package,
+        display: '${package.count} × ${package.content.label}',
       );
     }
     if (!f.isResolved || f.review) {
@@ -439,6 +471,37 @@ class PurchaseFormVoiceAdapter implements VoiceFormTarget<VoicePurchaseDraft> {
     }
     final currency = line.currency.value;
     final amount = amountText(p.minorPerUnit, currency);
+    if (p.forPackage) {
+      final content = line.quantity.value?.package?.content;
+      if (content == null) {
+        return ProposedValue(
+          null,
+          display: amount,
+          review: const VoiceReview(
+            'Elija el envase y confirme si el importe es por envase o por línea.',
+          ),
+        );
+      }
+      PackagePrice offer(bool total) =>
+          (content: content, minor: p.minorPerUnit, total: total);
+      if (f.isResolved && !f.review) {
+        return ProposedValue(
+          offer(p.total),
+          display: p.total ? '$amount en total' : '$amount por envase',
+        );
+      }
+      return ProposedValue(
+        null,
+        display: amount,
+        review: VoiceReview(
+          f.message ?? 'Revise cómo se cobró el envase.',
+          options: [
+            ReviewOption('Por envase', offer(false)),
+            ReviewOption('Total de la línea', offer(true)),
+          ],
+        ),
+      );
+    }
     final unitName = unit == null
         ? (p.perUnit == CatalogUnit.kilogram ? 'kg' : 'L')
         : (unit == CatalogUnit.kilogram ? 'kg' : 'L');

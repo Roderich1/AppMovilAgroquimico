@@ -16,6 +16,7 @@
 /// un plan ya aplicado. Antes de confirmar no cambia el plan, el stock ni FIFO.
 library;
 
+import '../../domain/quantity_units.dart';
 import '../../domain/models.dart';
 import '../../domain/money.dart';
 import '../catalog/voice_catalog.dart';
@@ -29,8 +30,9 @@ final class VoiceApplicationLine {
     this.product = const DraftField.missing(message: 'Falta el producto.'),
     this.quantity = const DraftField.missing(message: 'Falta la cantidad.'),
     this.plannedBase,
-    this.doseBasePerHa,
-  });
+    int? doseBasePerHa,
+    this.dose = const DraftField.missing(),
+  }) : _plannedDose = doseBasePerHa;
 
   final int key;
   final DraftField<CatalogEntry> product;
@@ -41,8 +43,19 @@ final class VoiceApplicationLine {
   /// Sólo en una línea de plan: cantidad requerida por el plan, inmutable.
   final int? plannedBase;
 
-  /// Sólo en una línea de plan: dosis del plan, en unidad base por hectárea.
-  final int? doseBasePerHa;
+  final int? _plannedDose;
+
+  /// Dosis dictada, separada del consumo real del producto.
+  final DraftField<SpokenAmount> dose;
+
+  int? get doseBasePerHa {
+    final spoken = dose.value;
+    if (spoken == null) return _plannedDose;
+    if (!dose.isResolved || spoken.unit.family != product.value?.unit)
+      return null;
+    final base = spoken.unit.toBase(spoken.thousandths);
+    return base != null && base > 0 ? base : null;
+  }
 
   bool get fromPlan => plannedBase != null;
 
@@ -51,13 +64,15 @@ final class VoiceApplicationLine {
     DraftField<SpokenAmount>? quantity,
     int? plannedBase,
     int? doseBasePerHa,
+    DraftField<SpokenAmount>? dose,
     bool clearPlan = false,
   }) => VoiceApplicationLine(
     key: key,
     product: product ?? this.product,
     quantity: quantity ?? this.quantity,
     plannedBase: clearPlan ? null : (plannedBase ?? this.plannedBase),
-    doseBasePerHa: clearPlan ? null : (doseBasePerHa ?? this.doseBasePerHa),
+    doseBasePerHa: clearPlan ? null : (doseBasePerHa ?? _plannedDose),
+    dose: dose ?? this.dose,
   );
 
   /// `real - planeado`, en unidad base, o `null` fuera de un plan.
@@ -345,7 +360,7 @@ final class VoiceApplicationDraft implements VoiceDraft<VoiceApplicationDraft> {
             doseBasePerHa: l.doseBasePerHa,
             theoreticalQuantityBase: l.doseBasePerHa == null
                 ? 0
-                : divideRoundedHalfUp(area.value! * l.doseBasePerHa!, 10000),
+                : quantityForArea(l.doseBasePerHa!, area.value!),
           ),
       ],
     );

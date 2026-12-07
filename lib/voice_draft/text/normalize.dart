@@ -43,6 +43,7 @@ String fold(String text) {
 List<String> tokenize(String text) {
   final folded = fold(text)
       .replaceAll(' ', ' ')
+      .replaceAll(RegExp(r'\bcentimetros?\s+cubicos?\b'), 'cc')
       .replaceAll(RegExp(r'[-–—/]'), ' ')
       .replaceAll(RegExp(r'[¿?¡!;:"“”«»()]'), ' ');
   final words = <String>[];

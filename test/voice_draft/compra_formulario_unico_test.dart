@@ -206,6 +206,42 @@ void main() {
     expect(await count(tester, w.database, 'purchase_items'), 1);
   });
 
+  testWidgets(
+    'dictado por envase muestra equivalencia y guarda los metadatos al confirmar',
+    (tester) async {
+      final w = await open(tester, 'u-envase', [
+        const FakeTurn(
+          segment:
+              'Compré dos bidones de veinte litros de Glifosato '
+              'a ciento ochenta bolivianos cada bidón, proveedor Agro Norte, todo para Hermana',
+          endsOnStop: true,
+        ),
+      ]);
+      await tapKey(tester, 'compra-completar-voz');
+      await dictate(tester);
+      expect(await picked(tester, 'Producto'), 'Glifosato');
+      expect(await text(tester, 'Número de envases'), '2');
+      expect(await text(tester, 'Precio por envase'), '180');
+      expect(find.textContaining('2 × Bidón 20 L = 40 L'), findsOneWidget);
+      expect(await count(tester, w.database, 'purchases'), 0);
+      expect(await count(tester, w.database, 'product_presentations'), 0);
+      await tapKey(tester, 'purchase-continue');
+      await tester.tap(find.byKey(const Key('purchase-paid-no')));
+      await settle(tester);
+      await tapKey(tester, 'purchase-confirm');
+      await settle(tester);
+
+      final item = (await tester.runAsync(
+        () async => (await w.database.database).query('purchase_items'),
+      ))!.single;
+      expect(item['quantity_base'], 40000);
+      expect(item['package_label'], 'Bidón 20 L');
+      expect(item['package_count'], 2);
+      expect(item['package_content_base'], 20000);
+      expect(item['subtotal_bob_minor'], 36000);
+    },
+  );
+
   testWidgets('voz en campos vacíos: completa y marca «Por voz»; nada se '
       'escribe hasta confirmar; una sola compra con sus efectos', (
     tester,

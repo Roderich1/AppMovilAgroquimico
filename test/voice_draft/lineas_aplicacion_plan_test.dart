@@ -67,7 +67,9 @@ void main() {
         'Apliqué dos litros, por hectárea de Insecticida DEMO.',
         'Apliqué 2 L/ha de Insecticida DEMO.',
       ]) {
-        expect(apply([text]).lines, isEmpty, reason: text);
+        final line = apply([text]).lines.single;
+        expect(line.quantityBase, isNull, reason: text);
+        expect(line.doseBasePerHa, 2000, reason: text);
       }
     });
 

@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../app/local_data_providers.dart' show repositoryProvider;
 import '../../../../domain/campaigns/campaign_calendar.dart';
 import '../../../../domain/models.dart';
+import '../../../../domain/quantity_units.dart';
+import '../../../../domain/catalogs/product_presentation.dart';
 import '../../../../domain/money.dart';
 import '../../../../domain/access/operation_mode.dart';
 import '../../../../domain/access/person_roles.dart';
@@ -46,7 +48,7 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
       final result = await Future.wait([
         repo.suppliers(),
         repo.campaigns(),
-        repo.products(),
+        _purchaseProducts(),
         allocation.then((value) => value.people),
       ]);
       final operating = (await allocation).context;
@@ -80,7 +82,7 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
     final repo = ref.read(repositoryProvider);
     final fresh = await Future.wait([
       repo.suppliers(),
-      repo.products(),
+      _purchaseProducts(),
       if (people) repo.peopleFor(PersonPurpose.purchaseAllocation),
     ]);
     final next = (
@@ -93,6 +95,39 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
     state = state.copyWith(catalogs: next);
     return next;
   }
+
+  Future<List<Map<String, Object?>>> _purchaseProducts() async {
+    final repo = ref.read(repositoryProvider);
+    final products = await repo.products();
+    final presentations = await repo.activePresentationsByProduct();
+    return [
+      for (final row in products)
+        {
+          ...row,
+          'presentations':
+              presentations[row['id']] ?? const <ProductPresentation>[],
+        },
+    ];
+  }
+
+  Future<ProductPresentation> createPresentation(
+    int productId,
+    PackageContent content, {
+    required bool isDefault,
+  }) async {
+    final result = await ref
+        .read(repositoryProvider)
+        .saveProductPresentation(
+          productId: productId,
+          content: content,
+          isDefault: isDefault,
+        );
+    if (ref.mounted) await reloadCatalogs();
+    return result;
+  }
+
+  QuantityUnit _majorUnit(int? productId) =>
+      QuantityUnit.major(state.productOf(productId)?['unit'] as String? ?? 'L');
 
   void setSupplier(int? value) {
     final suppliers = state.catalogs?.suppliers ?? const [];
@@ -224,7 +259,76 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
   }
 
   void setLineProduct(int lineId, int? productId) {
-    _updateLine(lineId, (l) => l.copyWith(productId: productId));
+    _updateLine(lineId, (line) {
+      if (line.productId == productId) return line;
+      final next = _majorUnit(productId);
+      final clear =
+          line.productId != null &&
+          (line.captureUnit.family != next.family ||
+              line.packageContent != null);
+      return line.copyWith(
+        productId: productId,
+        packageContent: null,
+        captureUnit: next,
+        priceIsPackageTotal: false,
+        quantityText: clear ? '' : line.quantityText,
+        priceText: clear ? '' : line.priceText,
+      );
+    });
+  }
+
+  void setLineUnit(int lineId, QuantityUnit unit) {
+    _updateLine(lineId, (line) {
+      if (line.captureUnit.family != unit.family ||
+          line.packageContent != null) {
+        return line;
+      }
+      final base = line.parsedQuantity.base;
+      return line.copyWith(
+        captureUnit: unit,
+        quantityError: null,
+        quantityText: base == null ? line.quantityText : unit.input(base),
+      );
+    });
+  }
+
+  void setLinePackage(int lineId, int productId, PackageContent? content) {
+    _updateLine(lineId, (line) {
+      if (line.productId != productId ||
+          line.packageContent == content ||
+          (content != null && content.family != line.captureUnit.family)) {
+        return line;
+      }
+      return line.copyWith(
+        packageContent: content,
+        quantityError: null,
+        priceError: null,
+        priceIsPackageTotal: false,
+        quantityText: '',
+        priceText: '',
+      );
+    });
+  }
+
+  void setPackagePriceKind(int lineId, {required bool total}) {
+    _updateLine(lineId, (line) {
+      if (line.packageContent == null || line.priceIsPackageTotal == total)
+        return line;
+      final subtotal = line.purchasedPackage?.originalSubtotalMinor;
+      final count = line.parsedQuantity.base;
+      final next = total
+          ? subtotal
+          : subtotal != null && count != null && subtotal % count == 0
+          ? subtotal ~/ count
+          : null;
+      return line.copyWith(
+        priceIsPackageTotal: total,
+        priceError: null,
+        priceText: next == null
+            ? ''
+            : formatForInput(next / 100, maxDecimals: 2),
+      );
+    });
   }
 
   void setLineQuantity(int lineId, String text) {
@@ -413,6 +517,7 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
     PurchaseLineData line,
     String name,
   ) {
+    final exactQuantity = line.parsedQuantity;
     final quantity = parseNumericInput(line.quantityText);
     switch (quantity.status) {
       case NumericInputStatus.empty:
@@ -426,7 +531,13 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
       case NumericInputStatus.valid:
         if (line.quantityBase <= 0) {
           return (
-            line: line,
+            line: line.copyWith(
+              quantityError:
+                  exactQuantity.message ??
+                  (line.packageContent != null
+                      ? 'Revise el número de envases.'
+                      : null),
+            ),
             problem: 'La cantidad comprada de $name debe ser mayor que cero.',
           );
         }
@@ -449,6 +560,17 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
             problem: 'El precio de $name debe ser mayor que cero.',
           );
         }
+    }
+
+    if (line.packageContent != null &&
+        (line.purchasedPackage == null ||
+            line.purchasedPackage!.unitPrice() == null)) {
+      return (
+        line: line.copyWith(
+          priceError: 'El importe está fuera del rango permitido.',
+        ),
+        problem: 'Revise el precio de $name.',
+      );
     }
 
     if (line.currency == CurrencyCode.usd) {
@@ -654,7 +776,8 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
               allowRepeatedProduct: line.allowRepeatedProduct,
               quantityBase: line.quantityBase,
               currency: line.currency,
-              originalUnitPriceMinor: line.priceMinor,
+              originalUnitPriceMinor: line.unitPriceMinor,
+              package: line.purchasedPackage,
               exchangeRateScaled: line.exchangeRateScaled,
               allocations: _allocationsOf(line),
               expiryDay: line.expiryDay,
@@ -791,19 +914,12 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
     String field,
     Object? value,
   ) => switch (field) {
-    'product' => line.copyWith(productId: value as int?),
-    'quantity' => line.copyWith(
-      quantityText: value == null
-          ? ''
-          : formatForInput((value as int) / baseUnitsPerMajor),
-      quantityError: null,
+    'product' => line.copyWith(
+      productId: value as int?,
+      captureUnit: _majorUnit(value),
     ),
-    'price' => line.copyWith(
-      priceText: value == null
-          ? ''
-          : formatForInput((value as int) / 100, maxDecimals: 2),
-      priceError: null,
-    ),
+    'quantity' => _applyQuantity(line, value),
+    'price' => _applyPrice(line, value),
     'currency' => line.copyWith(
       currency: (value as CurrencyCode?) ?? CurrencyCode.bob,
     ),
@@ -824,6 +940,48 @@ class PurchaseFormNotifier extends Notifier<PurchaseFormState> {
           : line,
     _ => line,
   };
+  PurchaseLineData _applyQuantity(PurchaseLineData line, Object? value) {
+    if (value != null &&
+        line.priceText.trim().isNotEmpty &&
+        line.packageContent !=
+            (value is PackageQuantity ? value.content : null)) {
+      return line;
+    }
+    if (value is PackageQuantity) {
+      if (line.productId == null ||
+          line.captureUnit.family != value.content.family)
+        return line;
+      return line.copyWith(
+        packageContent: value.content,
+        quantityText: '${value.count}',
+        quantityError: null,
+      );
+    }
+    return line.copyWith(
+      packageContent: null,
+      priceIsPackageTotal: false,
+      quantityText: value == null ? '' : line.captureUnit.input(value as int),
+      quantityError: null,
+    );
+  }
+
+  PurchaseLineData _applyPrice(PurchaseLineData line, Object? value) {
+    if (value is PackagePrice) {
+      if (line.packageContent != value.content) return line;
+      return line.copyWith(
+        priceIsPackageTotal: value.total,
+        priceText: formatForInput(value.minor / 100, maxDecimals: 2),
+        priceError: null,
+      );
+    }
+    if (value != null && line.packageContent != null) return line;
+    return line.copyWith(
+      priceText: value == null
+          ? ''
+          : formatForInput((value as int) / 100, maxDecimals: 2),
+      priceError: null,
+    );
+  }
 }
 
 final purchaseFormProvider = NotifierProvider.autoDispose

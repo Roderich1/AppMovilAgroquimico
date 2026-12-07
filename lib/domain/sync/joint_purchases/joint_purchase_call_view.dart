@@ -188,6 +188,8 @@ class JointPurchaseProduct {
     required this.name,
     required this.unit,
     required this.baseUnit,
+    this.packageLabel,
+    this.packageContentBase,
   });
 
   final String productRef;
@@ -198,29 +200,59 @@ class JointPurchaseProduct {
 
   /// `ML` o `G`.
   final String baseUnit;
+  final String? packageLabel;
+  final int? packageContentBase;
 
   Map<String, Object?> toJson() => {
     'product_ref': productRef,
     'name': name,
     'unit': unit,
     'base_unit': baseUnit,
+    if (packageLabel != null) 'package_label': packageLabel,
+    if (packageContentBase != null)
+      'package_content_base': '$packageContentBase',
   };
 
-  static const _keys = {'product_ref', 'name', 'unit', 'base_unit'};
+  static const _packageKeys = {
+    'package_label',
+    'package_content_base',
+    'packageLabel',
+    'packageContentBase',
+  };
+  static const _keys = {
+    'product_ref',
+    'name',
+    'unit',
+    'base_unit',
+    ..._packageKeys,
+  };
 
   factory JointPurchaseProduct.fromJson(Object? raw) {
     final json = _object(raw);
-    _knownKeys(json, _keys);
+    _knownKeys(json, _keys, optional: _packageKeys);
     final ref = json['product_ref'];
     if (ref is! String || !canonicalUuid.hasMatch(ref)) _invalid();
     final unit = _oneOf(json['unit'], const {'L', 'KG'});
     final baseUnit = _oneOf(json['base_unit'], const {'ML', 'G'});
     if ((unit == 'L') != (baseUnit == 'ML')) _invalid();
+    final rawLabel = json['package_label'] ?? json['packageLabel'];
+    final rawContent =
+        json['package_content_base'] ?? json['packageContentBase'];
+    final label = rawLabel is String ? rawLabel.trim() : '';
+    final content = switch (rawContent) {
+      final int value => value,
+      final String value when RegExp(r'^[1-9][0-9]*$').hasMatch(value) =>
+        int.tryParse(value),
+      _ => null,
+    };
+    final packaged = label.isNotEmpty && content != null && content > 0;
     return JointPurchaseProduct(
       productRef: ref,
       name: _text(json['name']),
       unit: unit,
       baseUnit: baseUnit,
+      packageLabel: packaged ? label : null,
+      packageContentBase: packaged ? content : null,
     );
   }
 

@@ -42,8 +42,9 @@ final class ApplicationInterpretation {
 ApplicationInterpretation interpretApplication(
   String text,
   VoiceApplicationDraft current,
-  VoiceCatalog catalog,
-) {
+  VoiceCatalog catalog, {
+  CatalogEntry? doseProduct,
+}) {
   final words = tokenizeWithHectareRates(text);
   final intent = classifyIntent(words);
   if (intent != VoiceIntent.application && intent != VoiceIntent.none) {
@@ -102,16 +103,24 @@ ApplicationInterpretation interpretApplication(
 
   final added = <int>{};
   for (final line in _lines(words)) {
-    // Una cantidad que cerró el tramo espera su producto en el siguiente.
-    final product = line.productHeard.isEmpty
-        ? awaitingProduct
-        : entryField(
+    final fallback = draft.lines.singleOrNull?.product.value ?? doseProduct;
+    if (line.isDose && line.productHeard.isEmpty && fallback == null) continue;
+    final product = line.productHeard.isNotEmpty
+        ? entryField(
             resolveName(line.productHeard, catalog.products),
             'producto',
-          );
+          )
+        : line.isDose
+        ? DraftField.resolved(fallback!, origin: FieldOrigin.voice)
+        : awaitingProduct;
     final targetKey = sameLineKey(
       draft.lines,
-      added: added,
+      added: {
+        for (final l in draft.lines)
+          if (added.contains(l.key) &&
+              (line.isDose ? l.dose.value != null : l.quantity.value != null))
+            l.key,
+      },
       keyOf: (l) => l.key,
       productOf: (l) => l.product,
       productHeard: line.productHeard,
@@ -119,8 +128,14 @@ ApplicationInterpretation interpretApplication(
     );
     if (targetKey != null) {
       final target = draft.lines.firstWhere((l) => l.key == targetKey);
-      final (q, o) = mergeField(target.quantity, line.quantity);
-      draft = draft.updateLine(target.key, (l) => l.copyWith(quantity: q));
+      final (q, o) = mergeField(
+        line.isDose ? target.dose : target.quantity,
+        line.amount,
+      );
+      draft = draft.updateLine(
+        target.key,
+        (l) => line.isDose ? l.copyWith(dose: q) : l.copyWith(quantity: q),
+      );
       outcome += o;
     } else {
       added.add(draft.nextLineKey);
@@ -130,7 +145,8 @@ ApplicationInterpretation interpretApplication(
           VoiceApplicationLine(
             key: draft.nextLineKey,
             product: product,
-            quantity: line.quantity,
+            quantity: line.isDose ? const DraftField.missing() : line.amount,
+            dose: line.isDose ? line.amount : const DraftField.missing(),
           ),
         ],
         nextLineKey: draft.nextLineKey + 1,
@@ -221,6 +237,7 @@ VoiceApplicationDraft selectPlan(
               ),
         plannedBase: item.requiredBase,
         doseBasePerHa: item.doseBasePerHa,
+        dose: said?.dose ?? const DraftField.missing(),
       ),
     );
   }
@@ -285,9 +302,10 @@ VoiceApplicationDraft selectFarm(
 }
 
 final class _HeardLine {
-  _HeardLine(this.productHeard, this.quantity);
+  _HeardLine(this.productHeard, this.amount, {required this.isDose});
   final String productHeard;
-  final DraftField<SpokenAmount> quantity;
+  final DraftField<SpokenAmount> amount;
+  final bool isDose;
 }
 
 /// Palabras de relleno entre el producto y la cantidad en una corrección
@@ -356,14 +374,10 @@ List<_HeardLine> _lines(List<String> words) {
       continue;
     }
     final unit = unitWord(m.unitWord)!;
-    // «dos litros por hectárea» es una dosis, no una cantidad aplicada.
     final rateEnd = hectareRateEnd(words, m.end);
-    if (rateEnd != null) {
-      i = rateEnd;
-      continue;
-    }
-    final afterPause = skipSpokenPause(words, m.end);
-    var j = m.end;
+    final isDose = rateEnd != null;
+    var j = rateEnd ?? m.end;
+    final afterPause = skipSpokenPause(words, j);
     if (afterPause < words.length &&
         (words[afterPause] == 'de' || words[afterPause] == 'del')) {
       j = afterPause + 1;
@@ -399,8 +413,11 @@ List<_HeardLine> _lines(List<String> words) {
             words,
             m,
             (thousandths) => SpokenAmount(thousandths, unit),
-            zeroMessage: 'La cantidad debe ser mayor a cero.',
+            zeroMessage: isDose
+                ? 'La dosis debe ser mayor a cero.'
+                : 'La cantidad debe ser mayor a cero.',
           ),
+          isDose: isDose,
         ),
       );
     }

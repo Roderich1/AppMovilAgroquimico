@@ -127,7 +127,10 @@ void main() {
     expect(rowText(litreRef, 'Aceptado por el sindicato'), findsOneWidget);
     expect(rowAmountState(kiloRef, '1,5 KG', 'Pendiente'), findsOneWidget);
     expect(rowText(kiloRef, 'Guardado, pendiente de envío'), findsOneWidget);
-    expect(rowAmountState(extraLitreRef, '0,4 L', 'Pendiente'), findsOneWidget);
+    expect(
+      rowAmountState(extraLitreRef, '400 mL', 'Pendiente'),
+      findsOneWidget,
+    );
     expect(
       rowText(extraLitreRef, 'Nuevo: se publicará si pulsa «Publicar»'),
       findsOneWidget,

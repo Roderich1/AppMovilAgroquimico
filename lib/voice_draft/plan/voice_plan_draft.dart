@@ -8,7 +8,7 @@
 library;
 
 import '../../domain/models.dart';
-import '../../domain/money.dart';
+import '../../domain/quantity_units.dart';
 import '../catalog/voice_catalog.dart';
 import '../core/draft_field.dart';
 import '../core/voice_draft_controller.dart';
@@ -66,7 +66,7 @@ final class VoicePlanLine {
   int? requiredBase(int? areaM2) {
     final dose = doseBasePerHa;
     if (dose == null || areaM2 == null || areaM2 <= 0) return null;
-    return divideRoundedHalfUp(areaM2 * dose, 10000);
+    return quantityForArea(dose, areaM2);
   }
 }
 

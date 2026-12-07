@@ -141,12 +141,12 @@ void main() {
         findsOneWidget,
       );
       await choose(tester, 'Producto', 'Glifosato');
-      expect(find.text('Hay 0,5 L.'), findsOneWidget);
+      expect(find.text('Hay 500 mL.'), findsOneWidget);
       // 1 L cabría en lo del titular (1,5 L), pero no en lo de la hermana.
       await type(tester, '1');
       expect(
         find.text(
-          'Pidió 1 L y hay 0,5 L. Baje la cantidad o registre primero la '
+          'Pidió 1 L y hay 500 mL. Baje la cantidad o registre primero la '
           'compra.',
         ),
         findsOneWidget,
@@ -156,7 +156,7 @@ void main() {
       expect(addEnabled(tester), isTrue);
       await tapKey(tester, 'application-line-add');
       expect(find.text('Productos (1)'), findsOneWidget);
-      expect(find.text('0,5 L'), findsOneWidget);
+      expect(find.text('500 mL'), findsOneWidget);
     },
   );
 

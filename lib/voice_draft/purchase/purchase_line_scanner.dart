@@ -211,6 +211,203 @@ _PriceClause? _looseAt(List<String> words, int i) {
       : (name: name, end: at);
 }
 
+const _packageTypes = {
+  'bidon': 'Bidón',
+  'bidones': 'Bidón',
+  'galon': 'Galón',
+  'galones': 'Galón',
+  'frasco': 'Frasco',
+  'frascos': 'Frasco',
+  'botella': 'Botella',
+  'botellas': 'Botella',
+  'bolsa': 'Bolsa',
+  'bolsas': 'Bolsa',
+  'saco': 'Saco',
+  'sacos': 'Saco',
+  'envase': 'Envase',
+  'envases': 'Envase',
+  'lata': 'Lata',
+  'latas': 'Lata',
+  'caja': 'Caja',
+  'cajas': 'Caja',
+};
+
+SpokenNumber? _packageCountAt(List<String> words, int at) {
+  final count = readNumberAt(words, at);
+  return count != null &&
+          count.end < words.length &&
+          _packageTypes.containsKey(words[count.end])
+      ? count
+      : null;
+}
+
+({_HeardLine line, int end})? _readPackage(
+  List<String> words,
+  int at,
+  List<CatalogEntry> products,
+) {
+  final count = _packageCountAt(words, at);
+  if (count == null) return null;
+  final kind = _packageTypes[words[count.end]]!;
+  var cursor = count.end + 1;
+  if (cursor < words.length && const {'de', 'del'}.contains(words[cursor]))
+    cursor++;
+  final measure = _purchaseMeasure(words, cursor);
+  if (measure != null) {
+    cursor = measure.end;
+    if (cursor < words.length && const {'de', 'del'}.contains(words[cursor]))
+      cursor++;
+  }
+  final nameStart = cursor;
+  while (cursor < words.length &&
+      !_stop.contains(words[cursor]) &&
+      !_numberThenCurrency(words, cursor) &&
+      _totalIntroEnd(words, cursor) == null &&
+      !(words[cursor] == 'y' &&
+          (_packageCountAt(words, cursor + 1) != null ||
+              readMeasureAt(words, cursor + 1) != null))) {
+    cursor++;
+  }
+  final name = words.sublist(nameStart, cursor).join(' ');
+  final resolved = _resolveProduct(name, products);
+  final product = resolved.state == ResolutionState.resolved
+      ? resolved.entry
+      : null;
+  final line = _HeardLine(name, open: name.isEmpty);
+  line.quantity = _packageField(count, kind, measure, product);
+
+  final priceAt = _skipSeparatorComma(words, cursor);
+  final totalIntro = _totalIntroEnd(words, priceAt);
+  final clause = _readClause(
+    words,
+    totalIntro ?? priceAt,
+    totalSaidBefore: totalIntro != null,
+    allowEnConnector: true,
+  );
+  if (clause == null) return (line: line, end: cursor);
+  var end = clause.end;
+  final marker = _skipSeparatorComma(words, end);
+  var noun = marker + 1;
+  if (marker < words.length &&
+      words[marker] == 'por' &&
+      noun < words.length &&
+      const {'cada', 'el', 'la'}.contains(words[noun])) {
+    noun++;
+  }
+  final eachPackage =
+      noun < words.length &&
+      const {'cada', 'el', 'la', 'por'}.contains(words[marker]) &&
+      _packageTypes[words[noun]] == kind;
+  if (eachPackage) end = noun + 1;
+  final (observedPrice, currency) = _priceFields(clause);
+  line.currency = currency;
+  if (observedPrice.value == null) {
+    line.price = observedPrice;
+    return (line: line, end: end);
+  }
+
+  final value = SpokenPrice(
+    observedPrice.value!.minorPerUnit,
+    forPackage: true,
+    total: clause.total && !eachPackage,
+  );
+  if (clause.perUnit != null ||
+      clause.kindsContradict ||
+      (clause.total && eachPackage)) {
+    line.price = DraftField.ambiguous(
+      candidates: const [],
+      heard: clause.heard,
+      message:
+          'Revise si el importe corresponde al envase o al total de la línea.',
+    );
+  } else if (clause.total || eachPackage || clause.form == _PerUnit.eachOne) {
+    line.price = DraftField.resolved(
+      value,
+      origin: FieldOrigin.voice,
+      heard: clause.heard,
+    );
+  } else {
+    line.price = DraftField.ambiguous(
+      candidates: const [],
+      heard: clause.heard,
+      value: value,
+      message: 'Confirme si el importe corresponde a cada envase o al total.',
+    );
+  }
+  return (line: line, end: end);
+}
+
+DraftField<SpokenQuantity> _packageField(
+  SpokenNumber count,
+  String kind,
+  SpokenMeasure? measure,
+  CatalogEntry? product,
+) {
+  final number = count.thousandths ~/ 1000;
+  final heard = '${count.heard} $kind';
+  if (!count.isValid || number <= 0 || count.thousandths % 1000 != 0) {
+    return DraftField.invalid(
+      heard: heard,
+      message: 'Indique un número entero positivo de envases.',
+    );
+  }
+
+  DraftField<SpokenQuantity> review(String message) => DraftField.ambiguous(
+    heard: heard,
+    message: message,
+    candidates: const [],
+  );
+
+  if (measure != null) {
+    final unit = unitWord(measure.unitWord)!;
+    final content = measure.isValid ? unit.toBase(measure.thousandths) : null;
+    if (packageQuantity(number, content) == null) {
+      return review('Revise el contenido exacto y positivo de cada envase.');
+    }
+    if (product?.unit != null && product!.unit != unit.family) {
+      return review(
+        'El contenido del envase se dijo en una unidad incompatible con el producto.',
+      );
+    }
+    final value = SpokenQuantity.byPackage((
+      count: number,
+      content: PackageContent(
+        '$kind ${formatQuantity(content!, unit.family.code)}',
+        content,
+        unit.family == CatalogUnit.liter ? BaseUnit.ml : BaseUnit.g,
+      ),
+    ));
+    return DraftField.resolved(value, origin: FieldOrigin.voice, heard: heard);
+  }
+
+  final candidates = [
+    for (final row in product?.presentations ?? const <ProductPresentation>[])
+      if (row.isActive &&
+          row.content.family.majorUnit == product?.unit?.code &&
+          tokenize(row.content.label)
+              .any((word) => _packageTypes[word] == kind) &&
+          packageQuantity(number, row.content.contentBase) != null)
+        row,
+  ];
+  final chosen =
+      candidates.singleOrNull ??
+      candidates.where((row) => row.isDefault).singleOrNull;
+  SpokenQuantity quantity(ProductPresentation row) =>
+      SpokenQuantity.byPackage((count: number, content: row.content));
+  if (chosen != null) {
+    return DraftField.resolved(
+      quantity(chosen),
+      origin: FieldOrigin.voice,
+      heard: heard,
+    );
+  }
+  return review(
+    candidates.isEmpty
+        ? 'Indique el contenido de cada envase.'
+        : 'Hay varios tamaños. Elija la presentación.',
+  );
+}
+
 _Heard _scan(
   List<String> words,
   List<CatalogEntry> products, {
@@ -227,6 +424,13 @@ _Heard _scan(
       final n = readNumberAt(words, k);
       i = n != null && n.end > k ? n.end : k;
       segmentStart = i;
+      continue;
+    }
+    final package = _readPackage(words, i, products);
+    if (package != null) {
+      out.sawMeasure = true;
+      out.lines.add(package.line);
+      i = segmentStart = package.end;
       continue;
     }
     var m = _purchaseMeasure(words, i);
@@ -294,7 +498,8 @@ _Heard _scan(
     final nameStart = j;
     while (j < words.length && !_stop.contains(words[j])) {
       if (words[j] == 'y' &&
-          (readMeasureAt(words, j + 1) != null ||
+          (_packageCountAt(words, j + 1) != null ||
+              readMeasureAt(words, j + 1) != null ||
               _startsProductThenMeasure(words, j + 1, products))) {
         break;
       }

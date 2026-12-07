@@ -501,7 +501,10 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen>
               onCreateProduct: _createProduct,
               onCreatePerson: _createPerson,
               onRemoveLine: () => _removeLine(editing),
-              onEdited: _onEdited,
+              onEdited: () {
+                _controllers.syncFromVoice(ref.read(_formProvider));
+                _onEdited();
+              },
             ),
           ),
       ],

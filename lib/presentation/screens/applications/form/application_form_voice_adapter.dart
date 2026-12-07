@@ -83,6 +83,9 @@ class ApplicationFormVoiceAdapter
           LineSnapshot(l.id, {
             'product': l.product['product_id'],
             'quantity': l.quantityBase > 0 ? l.quantityBase : null,
+            'dose': l.doseText.trim().isEmpty
+                ? null
+                : l.doseBase ?? 'texto:${l.doseText}',
           }),
       ],
     );
@@ -116,6 +119,7 @@ class ApplicationFormVoiceAdapter
     return VoiceApplicationLine(
       key: l.id,
       product: formDraftField(product),
+      doseBasePerHa: l.doseBase,
       quantity: formDraftField(
         l.quantityBase > 0
             ? SpokenAmount(
@@ -143,7 +147,12 @@ class ApplicationFormVoiceAdapter
     String text,
     VoiceSessionSnapshot session,
   ) {
-    final r = interpretApplication(text, shadow, catalog!);
+    final line = readState().lines.singleOrNull;
+    final c = catalog!;
+    final product = line == null
+        ? null
+        : formCatalogEntry(c.products, line.product['product_id']);
+    final r = interpretApplication(text, shadow, c, doseProduct: product);
     if (r.otherIntent != null) _notices.add(_otherIntent(r.otherIntent!));
     return r.draft;
   }
@@ -236,7 +245,13 @@ class ApplicationFormVoiceAdapter
             'existencias; la voz no crea nada nuevo.',
       );
       if (product != null) fields['product'] = product;
-      final quantity = _quantity(line);
+      final quantity = _amount(line.quantity, line.product.value?.unit);
+      final dose = _amount(
+        line.dose,
+        line.product.value?.unit,
+        perHectare: true,
+      );
+      if (dose != null) fields['dose'] = dose;
       if (quantity != null) fields['quantity'] = quantity;
       if (fields.isNotEmpty) lines.add(ProposedLine(fields, source: line.key));
     }
@@ -283,8 +298,11 @@ class ApplicationFormVoiceAdapter
     }
   }
 
-  ProposedValue? _quantity(VoiceApplicationLine line) {
-    final f = line.quantity;
+  ProposedValue? _amount(
+    DraftField<SpokenAmount> f,
+    CatalogUnit? unit, {
+    bool perHectare = false,
+  }) {
     final q = f.value;
     if (q == null) return null;
     final unitName = switch (q.unit) {
@@ -293,9 +311,10 @@ class ApplicationFormVoiceAdapter
       SpokenUnit.kilogram => 'kg',
       SpokenUnit.gram => 'g',
     };
-    final display = '${formatForInput(q.thousandths / 1000)} $unitName';
+    final display =
+        '${formatForInput(q.thousandths / 1000)} $unitName'
+        '${perHectare ? '/ha' : ''}';
     final base = q.unit.toBase(q.thousandths);
-    final unit = line.product.value?.unit;
     if (base == null || base <= 0) {
       return ProposedValue(
         null,

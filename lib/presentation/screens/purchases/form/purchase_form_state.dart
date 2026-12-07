@@ -3,6 +3,10 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../domain/campaigns/campaign_calendar.dart';
 import '../../../../domain/models.dart';
+import '../../../../domain/numeric_input.dart'
+    show BaseQuantityResult, parseBaseQuantity;
+import '../../../../domain/quantity_units.dart';
+import '../../../../domain/catalogs/product_presentation.dart';
 import '../../../../domain/money.dart';
 import '../../../../domain/access/operation_mode.dart';
 import '../../../../domain/repository_types.dart'
@@ -67,6 +71,9 @@ class PurchaseLineData {
     required this.id,
     this.productId,
     this.allowRepeatedProduct = false,
+    this.captureUnit = QuantityUnit.liter,
+    this.packageContent,
+    this.priceIsPackageTotal = false,
     this.currency = CurrencyCode.bob,
     this.quantityText = '',
     this.priceText = '',
@@ -86,6 +93,9 @@ class PurchaseLineData {
   final int id;
   final int? productId;
   final bool allowRepeatedProduct;
+  final QuantityUnit captureUnit;
+  final PackageContent? packageContent;
+  final bool priceIsPackageTotal;
   final CurrencyCode currency;
   final String quantityText;
   final String priceText;
@@ -116,10 +126,36 @@ class PurchaseLineData {
     return text.isEmpty ? null : text;
   }
 
+  BaseQuantityResult get parsedQuantity => packageContent == null
+      ? captureUnit.parse(quantityText)
+      : parseBaseQuantity(quantityText, inBaseUnits: true);
+
   int get quantityBase {
-    final value = tryParseBase(quantityText) ?? 0;
-    return value > 0 ? value : 0;
+    final parsed = parsedQuantity.base;
+    return packageContent == null
+        ? parsed ?? 0
+        : packageQuantity(parsed, packageContent!.contentBase) ?? 0;
   }
+
+  PurchasedPackage? get purchasedPackage {
+    final content = packageContent;
+    final count = parsedQuantity.base;
+    if (content == null || count == null || count <= 0 || quantityBase <= 0) {
+      return null;
+    }
+    final subtotal = priceIsPackageTotal
+        ? priceMinor
+        : PurchasedPackage.subtotalFromPrice(count, priceMinor);
+    return subtotal == null || subtotal <= 0
+        ? null
+        : PurchasedPackage(
+            content: content,
+            count: count,
+            originalSubtotalMinor: subtotal,
+          );
+  }
+
+  int get unitPriceMinor => purchasedPackage?.unitPrice() ?? priceMinor;
 
   int get priceMinor {
     final value = tryParseMinor(priceText) ?? 0;
@@ -134,10 +170,16 @@ class PurchaseLineData {
             .round()
       : null;
 
-  int get unitBob => convertedUnitPriceBobMinor(priceMinor, exchangeRateScaled);
+  int get unitBob =>
+      purchasedPackage?.unitPrice(fx: exchangeRateScaled) ??
+      (packageContent == null
+          ? convertedUnitPriceBobMinor(priceMinor, exchangeRateScaled)
+          : 0);
 
   int get subtotalBob => productId == null
       ? 0
+      : packageContent != null
+      ? purchasedPackage?.subtotalBob(exchangeRateScaled) ?? 0
       : subtotalMinor(
           quantityBase: quantityBase,
           unitPriceMinor: priceMinor,
@@ -168,10 +210,16 @@ class PurchaseLineData {
       return parse(t) ?? 'texto:$t';
     }
 
-    final price = canon(priceText, tryParseMinor);
+    final content = packageContent;
+    final amount = canon(priceText, tryParseMinor);
+    final price = content != null && amount is int
+        ? (content: content, minor: amount, total: priceIsPackageTotal)
+        : amount;
     return {
       'product': productId,
-      'quantity': canon(quantityText, tryParseBase),
+      'quantity': content != null && quantityBase > 0
+          ? (content: content, count: parsedQuantity.base!)
+          : canon(quantityText, (_) => quantityBase == 0 ? null : quantityBase),
       'price': price,
       // La moneda viene puesta (BOB) en toda línea nueva: sólo cuenta como
       // dato cuando hay precio o cuando es otra (dólares elegidos a mano o
@@ -207,6 +255,9 @@ class PurchaseLineData {
 
   PurchaseLineData copyWith({
     Object? productId = _absent,
+    QuantityUnit? captureUnit,
+    Object? packageContent = _absent,
+    bool? priceIsPackageTotal,
     CurrencyCode? currency,
     String? quantityText,
     String? priceText,
@@ -225,6 +276,11 @@ class PurchaseLineData {
     productId: identical(productId, _absent)
         ? this.productId
         : productId as int?,
+    captureUnit: captureUnit ?? this.captureUnit,
+    packageContent: identical(packageContent, _absent)
+        ? this.packageContent
+        : packageContent as PackageContent?,
+    priceIsPackageTotal: priceIsPackageTotal ?? this.priceIsPackageTotal,
     currency: currency ?? this.currency,
     quantityText: quantityText ?? this.quantityText,
     priceText: priceText ?? this.priceText,
@@ -440,6 +496,8 @@ String purchaseDayLabel(String day) => day == localDay(DateTime.now())
 /// los resúmenes.
 String? lotDataSummary(PurchaseLineData line) {
   final parts = [
+    if (line.packageContent != null && line.quantityBase > 0)
+      '${line.parsedQuantity.base} × ${line.packageContent!.label}',
     if (line.expiryDay != null) 'Vence el ${displayDay(line.expiryDay!)}',
     if (line.lotNumberValue != null) packageLotText(line.lotNumberValue!),
   ];

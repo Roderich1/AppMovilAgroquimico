@@ -175,7 +175,8 @@ class BaseQuantityResult {
 /// [parseNumericInput] y rechaza lo que éste rechaza. Un cuarto decimal
 /// distinto de cero sería una fracción de ML o G y se rechaza en lugar de
 /// redondearse. Cero es una cantidad válida.
-BaseQuantityResult parseBaseQuantity(String raw) {
+BaseQuantityResult parseBaseQuantity(String raw, {bool inBaseUnits = false}) {
+  final decimals = inBaseUnits ? 0 : 3;
   final checked = parseNumericInput(raw);
   if (!checked.isValid) {
     return BaseQuantityResult._(
@@ -189,15 +190,19 @@ BaseQuantityResult parseBaseQuantity(String raw) {
       : text.replaceAll(' ', '');
   final parts = digits.split(',');
   final fraction = parts.length == 2 ? parts[1] : '';
-  if (fraction.length > 3 && fraction.substring(3).contains(RegExp('[1-9]'))) {
-    return const BaseQuantityResult._(
+  if (fraction.length > decimals &&
+      fraction.substring(decimals).contains(RegExp('[1-9]'))) {
+    return BaseQuantityResult._(
       null,
-      'Use como máximo tres decimales: la unidad mínima es 1 ML o 1 G.',
+      inBaseUnits
+          ? 'Indique una cantidad entera en esta unidad.'
+          : 'Use como máximo tres decimales: la unidad mínima es 1 ML o 1 G.',
     );
   }
-  final scaled =
-      BigInt.parse(parts[0]) * BigInt.from(1000) +
-      BigInt.parse(fraction.padRight(3, '0').substring(0, 3));
+  final scaled = inBaseUnits
+      ? BigInt.parse(parts[0])
+      : BigInt.parse(parts[0]) * BigInt.from(1000) +
+            BigInt.parse(fraction.padRight(3, '0').substring(0, 3));
   if (scaled > BigInt.from(maxBaseQuantity)) {
     return const BaseQuantityResult._(null, 'La cantidad es demasiado grande.');
   }

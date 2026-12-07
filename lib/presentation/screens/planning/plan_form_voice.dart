@@ -363,11 +363,13 @@ class _PlanVoice implements VoiceFormTarget<VoicePlanDraft> {
   void _setLine(_PlanLine line, String field, Object? value) {
     switch (field) {
       case 'product':
-        line.product = s._products.where((p) => p['id'] == value).firstOrNull;
+        line.chooseProduct(
+          s._products.where((p) => p['id'] == value).firstOrNull,
+        );
       case 'dose':
         line.dose.text = value == null
             ? ''
-            : formatForInput((value as int) / baseUnitsPerMajor);
+            : line.captureDoseUnit.input(value as int);
     }
   }
 

@@ -221,6 +221,11 @@ class BackupValidator {
           '${AppDatabase.schemaVersion}). Actualice la aplicación.',
         );
       }
+      if (version >= 25 && !await hasPresentationSchema(candidate)) {
+        return BackupValidation.invalid(
+          'El respaldo no contiene el esquema de presentaciones.',
+        );
+      }
       return BackupValidation.valid(
         version: version,
         format: BackupFormat.legacyDatabase,

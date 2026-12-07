@@ -222,7 +222,7 @@ class InventoryQueries {
         : 'ORDER BY l.acquired_date,l.id';
     return (await _session.db).rawQuery(
       '''SELECT l.id lot_id, l.acquired_date, l.initial_quantity_base,
-      l.expiry_date, l.lot_number,
+      l.expiry_date, l.lot_number, pi.package_label,
       l.unit_cost_bob_minor_per_major_unit unit_cost, l.currency_code,
       l.original_unit_price_minor, l.exchange_rate_scaled, l.parent_lot_id,
       pe.name owner_name, s.name supplier_name, c.name campaign_name,
