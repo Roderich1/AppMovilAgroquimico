@@ -22,6 +22,7 @@ void main() {
     late int purchase;
     late int application;
     late int transfer;
+    late int pendingPlan;
     var state = InstallationAccessState.activated;
 
     setUp(() async {
@@ -43,6 +44,13 @@ void main() {
         toPersonId: household.relative,
         productId: household.product,
         quantityBase: 500,
+      );
+      pendingPlan = await repo.addPlan(
+        farmId: household.titularFarm,
+        campaignId: household.campaign,
+        productId: household.product,
+        areaM2: 100,
+        doseBasePerHa: 10,
       );
     });
 
@@ -74,6 +82,7 @@ void main() {
             PlanItemDraft(productId: household.product, doseBasePerHa: 10),
           ],
         ),
+        'deletePendingPlan': () => repo.deletePendingPlan(pendingPlan),
         'confirmPurchase': () => household.buy(household.titular, 1),
         'addProviderPayment': () => repo.addProviderPayment(
           purchaseId: purchase,
@@ -257,6 +266,12 @@ void main() {
 
     test('chaco, plan y pago de cuenta de otra persona', () async {
       final repo = household.repo;
+      final db = await database.database;
+      final relativePlan = await db.insert('application_plans', {
+        'farm_id': household.relativeFarm,
+        'campaign_id': household.campaign,
+        'status': 'PLANNED',
+      });
       await rejectedWithoutChanges(
         () => repo.addFarm(ownerId: household.relative, name: 'X', areaM2: 1),
       );
@@ -268,6 +283,9 @@ void main() {
           areaM2: 100,
           doseBasePerHa: 10,
         ),
+      );
+      await rejectedWithoutChanges(
+        () => repo.deletePendingPlan(relativePlan),
       );
       await rejectedWithoutChanges(
         () => repo.addAccountPayment(

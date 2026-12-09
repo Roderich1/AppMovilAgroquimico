@@ -449,4 +449,166 @@ void main() {
       },
     );
   });
+
+  group('eliminación de planes pendientes', () {
+    test(
+      'borra atómicamente plan PLANNED multi-producto e ítems sin alterar stock, aplicaciones ni compras',
+      () async {
+        final otherProduct = await repo.addProduct(name: 'Coadyuvante');
+        final plan = await repo.addPlanMulti(
+          farmId: farm,
+          campaignId: campaign,
+          areaM2: 50000,
+          plannedDate: DateTime.utc(2026, 4, 15),
+          items: [
+            PlanItemDraft(productId: product, doseBasePerHa: 1000),
+            PlanItemDraft(productId: otherProduct, doseBasePerHa: 500),
+          ],
+        );
+        final db = await database.database;
+        final stockBefore = await db.query('inventory_movements', orderBy: 'id');
+        final lotsBefore = await db.query('inventory_lots', orderBy: 'id');
+        final appsBefore = await db.query('applications', orderBy: 'id');
+        final purchasesBefore = await db.query('purchases', orderBy: 'id');
+
+        expect(
+          await db.query(
+            'application_plan_items',
+            where: 'plan_id=?',
+            whereArgs: [plan],
+          ),
+          hasLength(2),
+        );
+
+        await repo.deletePendingPlan(plan);
+
+        expect(await repo.plans(includeApplied: true), isEmpty);
+        expect(
+          await db.query(
+            'application_plans',
+            where: 'id=?',
+            whereArgs: [plan],
+          ),
+          isEmpty,
+        );
+        expect(
+          await db.query(
+            'application_plan_items',
+            where: 'plan_id=?',
+            whereArgs: [plan],
+          ),
+          isEmpty,
+        );
+        expect(await db.query('inventory_movements', orderBy: 'id'), stockBefore);
+        expect(await db.query('inventory_lots', orderBy: 'id'), lotsBefore);
+        expect(await db.query('applications', orderBy: 'id'), appsBefore);
+        expect(await db.query('purchases', orderBy: 'id'), purchasesBefore);
+      },
+    );
+
+    test('permite eliminar un plan en estado DRAFT y hasta el último plan', () async {
+      final db = await database.database;
+      final draftId = await db.insert('application_plans', {
+        'farm_id': farm,
+        'campaign_id': campaign,
+        'planned_date': '2026-04-20',
+        'status': 'DRAFT',
+      });
+      await db.insert('application_plan_items', {
+        'plan_id': draftId,
+        'product_id': product,
+        'area_m2': 10000,
+        'dose_base_per_ha': 1000,
+        'required_quantity_base': 1000,
+      });
+      final second = await newPlan();
+
+      await repo.deletePendingPlan(draftId);
+      expect((await repo.plans()).map((r) => r['plan_id']), [second]);
+
+      await repo.deletePendingPlan(second);
+      expect(await repo.plans(includeApplied: true), isEmpty);
+      expect(await db.query('application_plans'), isEmpty);
+      expect(await db.query('application_plan_items'), isEmpty);
+    });
+
+    test('rechaza eliminar un plan APPLIED y conserva plan e ítems', () async {
+      final plan = await newPlan();
+      await apply(plan);
+      final db = await database.database;
+
+      await expectLater(
+        repo.deletePendingPlan(plan),
+        throwsA(
+          isA<BusinessRuleException>().having(
+            (e) => e.toString(),
+            'mensaje',
+            contains('ya fue aplicado'),
+          ),
+        ),
+      );
+
+      expect(await statusOf(plan), 'APPLIED');
+      expect(
+        await db.query(
+          'application_plan_items',
+          where: 'plan_id=?',
+          whereArgs: [plan],
+        ),
+        hasLength(1),
+      );
+    });
+
+    test(
+      'protege el historial si se confirma una aplicación concurrentemente o si el plan ya referenciaba applications',
+      () async {
+        final plan = await newPlan();
+        await apply(plan);
+        final db = await database.database;
+        // Aunque una fila antigua tuviera status='PLANNED' pero ya estuviera
+        // referenciada en applications, debe rechazarse.
+        await db.update(
+          'application_plans',
+          {'status': 'PLANNED'},
+          where: 'id=?',
+          whereArgs: [plan],
+        );
+
+        await expectLater(
+          repo.deletePendingPlan(plan),
+          throwsA(isA<BusinessRuleException>()),
+        );
+        expect(
+          await db.query(
+            'application_plans',
+            where: 'id=?',
+            whereArgs: [plan],
+          ),
+          hasLength(1),
+        );
+
+        // Carrera inversa: si se elimina primero, aplicar luego falla cerrado.
+        final deleted = await newPlan();
+        await repo.deletePendingPlan(deleted);
+        await expectLater(
+          repo.confirmApplication(
+            ApplicationDraft(
+              personId: person,
+              farmId: farm,
+              campaignId: campaign,
+              planId: deleted,
+              appliedAt: DateTime.utc(2026, 3, 2),
+              lines: [
+                ApplicationLineDraft(
+                  productId: product,
+                  quantityBase: 1000,
+                ),
+              ],
+            ),
+          ),
+          throwsA(isA<BusinessRuleException>()),
+        );
+      },
+    );
+  });
 }

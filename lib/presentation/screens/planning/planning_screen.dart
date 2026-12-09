@@ -47,6 +47,10 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       repo.plans(includeApplied: showApplied),
       repo.operatingContext(),
     ).wait;
+    if (campaignFilter != null &&
+        !rows.any((row) => row['campaign_id'] == campaignFilter)) {
+      campaignFilter = null;
+    }
     return (
       rows: rows,
       mode: operating.mode,
@@ -71,6 +75,35 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   Future<void> applyPlan(int planId) async {
     await context.push<bool>('/aplicaciones/nueva?planId=$planId');
     if (mounted) refresh();
+  }
+
+  Future<void> deletePlan(Map<String, Object?> first) async {
+    final planId = first['plan_id']! as int;
+    final farmName = first['farm_name']! as String;
+    final plannedDate = first['planned_date'] as String?;
+    final when = plannedDate == null
+        ? 'Sin fecha prevista'
+        : 'Fecha prevista: ${formatDate(plannedDate)}';
+    final confirmed = await confirmDestructiveAction(
+      context,
+      title: '¿Eliminar este plan?',
+      detail:
+          'Se eliminará este plan pendiente local de $farmName ($when) junto '
+          'con sus productos.\n\nNo modifica el inventario, los costos ni las '
+          'aplicaciones.',
+      confirmLabel: 'Eliminar plan',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await ref.read(repositoryProvider).deletePendingPlan(planId);
+      if (!mounted) return;
+      showSuccess(context, 'Plan eliminado.');
+      refresh();
+    } on Object catch (error) {
+      if (!mounted) return;
+      showError(context, error);
+      refresh();
+    }
   }
 
   Future<void> add() async {
@@ -113,17 +146,21 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
           for (final row in loaded.rows) {
             groups.putIfAbsent(row['plan_id'] as int, () => []).add(row);
           }
-          final visible = groups.entries
-              .where(
-                (e) =>
-                    campaignFilter == null ||
-                    e.value.first['campaign_id'] == campaignFilter,
-              )
-              .toList();
           final campaigns = {
             for (final row in loaded.rows)
               row['campaign_id'] as int: row['campaign_name'] as String,
           };
+          final effectiveCampaignFilter =
+              campaignFilter != null && campaigns.containsKey(campaignFilter)
+              ? campaignFilter
+              : null;
+          final visible = groups.entries
+              .where(
+                (e) =>
+                    effectiveCampaignFilter == null ||
+                    e.value.first['campaign_id'] == effectiveCampaignFilter,
+              )
+              .toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -141,7 +178,8 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<int?>(
-                initialValue: campaignFilter,
+                key: ValueKey<int?>(effectiveCampaignFilter),
+                initialValue: effectiveCampaignFilter,
                 decoration: const InputDecoration(labelText: 'Campaña'),
                 items: [
                   const DropdownMenuItem(child: Text('Todas')),
@@ -188,6 +226,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                           ownerPersonId != null &&
                           entry.value.first['owner_person_id'] == ownerPersonId,
                       onApply: () => applyPlan(entry.key),
+                      onDelete: () => deletePlan(entry.value.first),
                     ),
                   ),
             ],
@@ -207,11 +246,13 @@ class _PlanCard extends StatelessWidget {
     required this.rows,
     required this.hideOwner,
     required this.onApply,
+    required this.onDelete,
   });
 
   final List<Map<String, Object?>> rows;
   final bool hideOwner;
   final VoidCallback onApply;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -226,11 +267,32 @@ class _PlanCard extends StatelessWidget {
           tilePadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
           iconColor: AgroColors.ink,
           collapsedIconColor: AgroColors.muted,
-          title: Text(
-            hideOwner
-                ? '${first['farm_name']}'
-                : '${first['farm_name']} · ${first['owner_name']}',
-            style: AgroText.value,
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  hideOwner
+                      ? '${first['farm_name']}'
+                      : '${first['farm_name']} · ${first['owner_name']}',
+                  style: AgroText.value,
+                ),
+              ),
+              if (!applied)
+                PopupMenuButton<String>(
+                  key: Key('plan-menu-${first['plan_id']}'),
+                  tooltip: 'Opciones del plan',
+                  icon: const Icon(Icons.more_vert, color: AgroColors.muted),
+                  onSelected: (value) {
+                    if (value == 'delete') onDelete();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Eliminar plan'),
+                    ),
+                  ],
+                ),
+            ],
           ),
           // El estado va en palabras y en la etiqueta; el indicador de
           // expansión queda libre (UIBUG-046).

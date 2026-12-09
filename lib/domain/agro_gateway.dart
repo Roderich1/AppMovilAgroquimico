@@ -83,6 +83,7 @@ abstract interface class AgroGateway {
     bool includeApplied = false,
   });
   Future<List<Map<String, Object?>>> planForApplication(int planId);
+  Future<void> deletePendingPlan(int planId);
   Future<List<Map<String, Object?>>> inventorySummary({int? limit});
   Future<List<Map<String, Object?>>> personProfiles();
   Future<AccountLedger> accountLedger({int? personId, bool withDetails = true});

@@ -88,11 +88,14 @@ class ApplicationPlanRepository {
     });
   }
 
-  /// Rechaza aplicar un plan que ya se usó (UIBUG-045).
+  /// Rechaza aplicar o eliminar un plan que ya se usó (UIBUG-045).
   Future<void> _ensurePlanNotApplied(
     DatabaseExecutor executor,
-    int planId,
-  ) async {
+    int planId, {
+    String appliedMessage =
+        'Este plan ya fue aplicado y no puede volver a aplicarse. '
+        'Cree un plan nuevo si necesita repetir la aplicación.',
+  }) async {
     final rows = await executor.query(
       'application_plans',
       columns: ['status'],
@@ -114,12 +117,45 @@ class ApplicationPlanRepository {
             0) >
         0;
     if (alreadyUsed || !pendingPlanStatuses.contains(status)) {
-      throw BusinessRuleException(
-        'Este plan ya fue aplicado y no puede volver a aplicarse. '
-        'Cree un plan nuevo si necesita repetir la aplicación.',
-      );
+      throw BusinessRuleException(appliedMessage);
     }
   }
+
+  /// Elimina un plan pendiente y sus ítems dentro de una sola transacción.
+  ///
+  /// Nunca borra un plan ya aplicado o referenciado por una aplicación y no
+  /// altera inventario, lotes, costos, compras ni sincronización.
+  Future<void> deletePendingPlan(int planId) => _session.write((txn, context) async {
+    final rows = await txn.query(
+      'application_plans',
+      columns: ['farm_id'],
+      where: 'id=?',
+      whereArgs: [planId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw BusinessRuleException('El plan indicado no existe.');
+    }
+    final farmId = rows.single['farm_id']! as int;
+    await _session.requireOwnerFarmInPersonal(txn, context, farmId);
+    await _ensurePlanNotApplied(
+      txn,
+      planId,
+      appliedMessage:
+          'Este plan ya fue aplicado y se conserva en el historial; no se '
+          'puede eliminar.',
+    );
+    await txn.delete(
+      'application_plan_items',
+      where: 'plan_id=?',
+      whereArgs: [planId],
+    );
+    await txn.delete(
+      'application_plans',
+      where: 'id=?',
+      whereArgs: [planId],
+    );
+  });
 
   Future<int> confirmApplication(ApplicationDraft draft) async {
     if (draft.lines.isEmpty) {

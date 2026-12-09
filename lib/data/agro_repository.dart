@@ -533,6 +533,10 @@ class AgroRepository implements AgroGateway {
   @override
   Future<List<Map<String, Object?>>> planForApplication(int planId) =>
       _applications.planForApplication(planId);
+
+  @override
+  Future<void> deletePendingPlan(int planId) =>
+      _applications.deletePendingPlan(planId);
   Future<List<Map<String, Object?>>> stock() => _inventory.stock();
 
   @override
