@@ -56,6 +56,32 @@ class _IndCChacoDetailScreenState extends ConsumerState<IndCChacoDetailScreen> {
     _refresh();
   }
 
+  Future<void> _deletePlan(IndCFarm farm, IndCPlan plan) async {
+    final when = plan.plannedDate == null
+        ? 'Sin fecha prevista'
+        : 'Fecha prevista: ${formatDate(plan.plannedDate)}';
+    final confirmed = await confirmDestructiveAction(
+      context,
+      title: '¿Eliminar este plan?',
+      detail:
+          'Se eliminará este plan pendiente local de ${farm.name} ($when) '
+          'junto con sus productos.\n\nNo modifica el inventario, los costos '
+          'ni las aplicaciones.',
+      confirmLabel: 'Eliminar plan',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await ref.read(repositoryProvider).deletePendingPlan(plan.id);
+      if (!mounted) return;
+      showSuccess(context, 'Plan eliminado.');
+      _refresh();
+    } on Object catch (error) {
+      if (!mounted) return;
+      showError(context, error);
+      _refresh();
+    }
+  }
+
   Future<void> _edit(IndCFarm farm) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -249,7 +275,12 @@ class _IndCChacoDetailScreenState extends ConsumerState<IndCChacoDetailScreen> {
           GroupLabel(
             d.plans.length == 1 ? 'Plan por hacer' : 'Planes por hacer',
           ),
-          for (final plan in d.plans) _PlanCard(plan: plan, onApply: _apply),
+          for (final plan in d.plans)
+            _PlanCard(
+              plan: plan,
+              onApply: _apply,
+              onDelete: (selected) => _deletePlan(farm, selected),
+            ),
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 0, 4, 4),
             child: Text(
@@ -344,9 +375,14 @@ class _IndCChacoDetailScreenState extends ConsumerState<IndCChacoDetailScreen> {
 }
 
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.plan, required this.onApply});
+  const _PlanCard({
+    required this.plan,
+    required this.onApply,
+    required this.onDelete,
+  });
   final IndCPlan plan;
   final ValueChanged<int> onApply;
+  final ValueChanged<IndCPlan> onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -388,21 +424,40 @@ class _PlanCard extends StatelessWidget {
                   Text(detail, style: AgroText.detail.copyWith(fontSize: 15)),
                 ],
               ),
-              FilledButton(
-                key: Key('ind-chaco-aplicar-${plan.id}'),
-                onPressed: () => onApply(plan.id),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AgroColors.lime,
-                  foregroundColor: AgroColors.ink,
-                  minimumSize: const Size(0, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  textStyle: const TextStyle(
-                    fontFamily: AgroFonts.body,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton(
+                    key: Key('ind-chaco-aplicar-${plan.id}'),
+                    onPressed: () => onApply(plan.id),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AgroColors.lime,
+                      foregroundColor: AgroColors.ink,
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      textStyle: const TextStyle(
+                        fontFamily: AgroFonts.body,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    child: const Text('Aplicar'),
                   ),
-                ),
-                child: const Text('Aplicar'),
+                  PopupMenuButton<String>(
+                    key: Key('ind-chaco-plan-menu-${plan.id}'),
+                    tooltip: 'Opciones del plan',
+                    icon: const Icon(Icons.more_vert, color: AgroColors.muted),
+                    onSelected: (value) {
+                      if (value == 'delete') onDelete(plan);
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Eliminar plan'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),
