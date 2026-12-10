@@ -44,10 +44,7 @@ void main() {
       int secondCampaignId,
     })
   >
-  seedFixture({
-    bool twoCampaigns = false,
-    bool withApplied = false,
-  }) async {
+  seedFixture({bool twoCampaigns = false, bool withApplied = false}) async {
     final dir = await Directory.systemTemp.createTemp('agro_plan_del_ui_');
     final database = AppDatabase(
       factory: databaseFactoryFfi,
@@ -150,10 +147,7 @@ void main() {
     }
   }
 
-  Future<void> disposeFixture(
-    AppDatabase database,
-    Directory dir,
-  ) async {
+  Future<void> disposeFixture(AppDatabase database, Directory dir) async {
     await database.close();
     if (await dir.exists()) {
       await dir.delete(recursive: true);
@@ -231,12 +225,16 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(393, 2400));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final fx = (await tester.runAsync(() => seedFixture(twoCampaigns: true)))!;
+      final fx = (await tester.runAsync(
+        () => seedFixture(twoCampaigns: true),
+      ))!;
       addTearDown(() => disposeFixture(fx.database, fx.dir));
       final allPlans = (await tester.runAsync(() => fx.repo.plans()))!;
-      final firstCampaignPlanId = allPlans
-          .firstWhere((r) => r['campaign_id'] == fx.firstCampaignId)['plan_id']!
-          as int;
+      final firstCampaignPlanId =
+          allPlans.firstWhere(
+                (r) => r['campaign_id'] == fx.firstCampaignId,
+              )['plan_id']!
+              as int;
 
       await tester.pumpWidget(
         ProviderScope(

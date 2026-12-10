@@ -284,9 +284,7 @@ void main() {
           doseBasePerHa: 10,
         ),
       );
-      await rejectedWithoutChanges(
-        () => repo.deletePendingPlan(relativePlan),
-      );
+      await rejectedWithoutChanges(() => repo.deletePendingPlan(relativePlan));
       await rejectedWithoutChanges(
         () => repo.addAccountPayment(
           personId: household.relative,

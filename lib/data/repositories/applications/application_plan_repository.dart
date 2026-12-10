@@ -125,7 +125,10 @@ class ApplicationPlanRepository {
   ///
   /// Nunca borra un plan ya aplicado o referenciado por una aplicación y no
   /// altera inventario, lotes, costos, compras ni sincronización.
-  Future<void> deletePendingPlan(int planId) => _session.write((txn, context) async {
+  Future<void> deletePendingPlan(int planId) => _session.write((
+    txn,
+    context,
+  ) async {
     final rows = await txn.query(
       'application_plans',
       columns: ['farm_id'],
@@ -150,11 +153,7 @@ class ApplicationPlanRepository {
       where: 'plan_id=?',
       whereArgs: [planId],
     );
-    await txn.delete(
-      'application_plans',
-      where: 'id=?',
-      whereArgs: [planId],
-    );
+    await txn.delete('application_plans', where: 'id=?', whereArgs: [planId]);
   });
 
   Future<int> confirmApplication(ApplicationDraft draft) async {
